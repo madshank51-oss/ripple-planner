@@ -1,0 +1,392 @@
+/* Ripple - Brain Dump & Reset Planner 2027. Offline-first, data stays on this device. */
+(function () {
+  "use strict";
+  var YEAR = 2027;
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var DOW = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  var DAY = 86400000;
+  var STORE_KEY = "ripple.v1";
+
+  /* ---------- storage ---------- */
+  var data = {};
+  try { data = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { data = {}; }
+  if (!data.v) data.v = {};
+  if (!data.settings) data.settings = { theme: "auto" };
+  var saveTimer = null;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) { /* storage full or blocked */ }
+    }, 150);
+  }
+  function get(k) { return data.v[k]; }
+  function set(k, v) {
+    if (v === "" || v === false || v == null) delete data.v[k]; else data.v[k] = v;
+    persist();
+  }
+  window.addEventListener("pagehide", function () { try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) {} });
+
+  /* ---------- dates (UTC math so DST never shifts a day) ---------- */
+  function ut(y, m, d) { return Date.UTC(y, m - 1, d); }
+  var MON1 = ut(YEAR, 1, 4);
+  function dt(ms) { var x = new Date(ms); return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate(), dow: (x.getUTCDay() + 6) % 7 }; }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function mmdd(o) { return pad(o.m) + pad(o.d); }
+  function parseMD(s) { return { m: +s.slice(0, 2), d: +s.slice(2, 4) }; }
+  function weekOf(ms) { return Math.min(52, Math.max(0, Math.floor((ms - MON1) / (7 * DAY))) + 1); }
+  function weekDays(w) {
+    var mon = MON1 + (w - 1) * 7 * DAY, out = [], i;
+    if (w === 1) for (i = 1; i <= 3; i++) out.push(ut(YEAR, 1, i));
+    for (i = 0; i < 7; i++) out.push(mon + i * DAY);
+    return out.filter(function (ms) { return dt(ms).y === YEAR; });
+  }
+  function weekMonth(w) { return dt(MON1 + (w - 1) * 7 * DAY).m; }
+  function monthWeeks(m) { var r = []; for (var w = 1; w <= 52; w++) if (weekMonth(w) === m) r.push(w); return r; }
+  function todayMs() { var n = new Date(); return ut(n.getFullYear(), n.getMonth() + 1, n.getDate()); }
+  function inYear(ms) { return dt(ms).y === YEAR; }
+  function todayTarget() { var t = todayMs(); return inYear(t) ? t : ut(YEAR, 1, 1); }
+  function longDate(ms) { var o = dt(ms); return DOW[o.dow] + ", " + MONTHS[o.m - 1] + " " + o.d + ", " + o.y; }
+  function short(ms) { var o = dt(ms); return MONTHS[o.m - 1].slice(0, 3) + " " + o.d; }
+
+  /* ---------- icons ---------- */
+  var IC = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    month: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    week: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="7" cy="6" r=".6"/><circle cx="7" cy="12" r=".6"/><circle cx="7" cy="18" r=".6"/>',
+    today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    year: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+    note: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    habits: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+    reset: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    wait: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    shopping: '<path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
+    ideas: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.7.6 1 1.3 1 2.1h5c0-.8.3-1.5 1-2.1A6 6 0 0 0 12 3z"/>',
+    wins: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>'
+  };
+  function svg(n, extra) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + (extra || "") + ' aria-hidden="true">' + IC[n] + "</svg>"; }
+
+  /* ---------- html helpers ---------- */
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function T(k, ph, extra) { return '<input type="text" data-k="' + esc(k) + '" value="' + esc(get(k)) + '" placeholder="' + esc(ph || "") + '" autocomplete="off" ' + (extra || "") + ">"; }
+  function C(k, big) { return '<input type="checkbox" class="chk' + (big ? " big" : "") + '" data-k="' + esc(k) + '"' + (get(k) ? " checked" : "") + ' aria-label="done">'; }
+  function A(k, rows, ph) { return '<textarea data-k="' + esc(k) + '" rows="' + (rows || 3) + '" placeholder="' + esc(ph || "") + '">' + esc(get(k)) + "</textarea>"; }
+  function card(title, body, cls) { return '<section class="card ' + (cls || "") + '">' + (title ? "<h2>" + esc(title) + "</h2>" : "") + body + "</section>"; }
+  function link(href, label, cls) { return '<a class="' + (cls || "") + '" href="#' + href + '">' + label + "</a>"; }
+
+  /* ---------- chrome ---------- */
+  function header(title, opts) {
+    opts = opts || {};
+    var h = '<header class="hdr"><div class="hdr-row">';
+    h += opts.prev ? '<a class="iconbtn" href="#' + opts.prev + '" aria-label="Previous">' + svg("left", 'width="22" height="22"') + "</a>" : "";
+    h += "<h1>" + esc(title) + "</h1>";
+    h += opts.next ? '<a class="iconbtn" href="#' + opts.next + '" aria-label="Next">' + svg("right", 'width="22" height="22"') + "</a>" : "";
+    h += '<button class="iconbtn" data-act="settings" aria-label="Settings">' + svg("gear", 'width="22" height="22"') + "</button>";
+    h += "</div>";
+    if (opts.sub) h += '<p class="sub">' + opts.sub + "</p>";
+    return h + "</header>";
+  }
+  function tabbar(active) {
+    var t = todayTarget(), o = dt(t);
+    var tabs = [["home", "Home", "/home", "home"], ["month", "Month", "/month/" + o.m, "month"], ["week", "Week", "/week/" + weekOf(t), "week"], ["day", "Today", "/day/" + mmdd(o), "today"]];
+    var h = '<nav class="tabbar"><div class="tabbar-in">';
+    tabs.forEach(function (x) { h += '<a class="tab' + (active === x[0] ? " on" : "") + '" href="#' + x[2] + '">' + svg(x[3]) + x[1] + "</a>"; });
+    return h + "</div></nav>";
+  }
+  function monthTabs(cur, prefix) {
+    var h = '<div class="mtabs">', L = "JFMAMJJASOND";
+    for (var m = 1; m <= 12; m++) h += '<a class="mtab' + (m === cur ? " on" : "") + '" href="#/' + prefix + "/" + m + '" aria-label="' + MONTHS[m - 1] + '">' + L[m - 1] + "</a>";
+    return h + "</div>";
+  }
+  function dayTabs(md, cur) {
+    var h = '<div class="minitabs">';
+    [["dump", "Dump"], ["sort", "Sort"], ["day", "Today"]].forEach(function (x) { h += '<a class="minitab' + (cur === x[0] ? " on" : "") + '" href="#/' + x[0] + "/" + md + '">' + x[1] + "</a>"; });
+    return h + "</div>";
+  }
+  function dayNeighbours(ms, kind) {
+    var p = ms - DAY, n = ms + DAY;
+    return { prev: inYear(p) ? "/" + kind + "/" + mmdd(dt(p)) : null, next: inYear(n) ? "/" + kind + "/" + mmdd(dt(n)) : null };
+  }
+
+  /* ---------- pages ---------- */
+  var P = {};
+
+  P.home = function () {
+    var t = todayMs(), tt = todayTarget(), o = dt(tt), banner = "";
+    if (!inYear(t)) banner = card("", '<p class="ctr" style="margin:0"><b>Your ' + YEAR + " planner starts Fri 1 Jan.</b><br>Today opens Jan 1 until then. You can start dumping now.</p>", "one");
+    var tiles = [
+      ["Notes", "/list/note/1", "note", "start"], ["Year", "/year", "year", "month"], ["Month", "/month/" + o.m, "month", "month"], ["Week", "/week/" + weekOf(tt), "week", "week"],
+      ["Today", "/day/" + mmdd(o), "today", "day"], ["Habits", "/habit/" + o.m, "habits", "habit"], ["Reset", "/reset/" + weekOf(tt), "reset", "reflect"],
+      ["Waiting For", "/list/wait/1", "wait", "sort"], ["Shopping", "/list/shopl/1", "shopping", "notes"], ["Ideas", "/list/idea/1", "ideas", "notes"], ["Wins", "/list/win/1", "wins", "notes"]
+    ];
+    var h = header("Home") + '<div class="hero"><div class="rings" role="img" aria-label="Ripple"></div><h2>Ripple</h2><p class="tag">Brain Dump &amp; Reset Planner</p><p>Get it out, sort it out, one step at a time.</p></div>';
+    h += banner + link("/dump/" + mmdd(o), "Start today: Brain Dump", "btn");
+    h += '<div class="tiles">';
+    tiles.forEach(function (x) { h += '<a class="tile" style="background:var(--s-' + x[3] + ')" href="#' + x[1] + '"><span class="ic" style="background:var(--t-' + x[3] + ')">' + svg(x[2]) + "</span>" + x[0] + "</a>"; });
+    h += "</div>" + link("/howto", "Start here: How to use", "btn ghost");
+    h += '<p class="note ctr">Everything you type is saved on this device. Back it up any time in Settings.</p>';
+    return { html: h + tabbar("home") };
+  };
+
+  P.howto = function () {
+    var o = dt(todayTarget()), md = mmdd(o);
+    var steps = [["1", "Dump", "Get it out of your head", "dump", "/dump/" + md], ["2", "Sort", "Pick what goes to today", "sort", "/sort/" + md], ["3", "Today", "One must-do. One tiny step.", "day", "/day/" + md], ["4", "Reset", "Weekly reset. Choose next week's one thing.", "reflect", "/reset/" + weekOf(todayTarget())]];
+    var h = header("How to use");
+    steps.forEach(function (s) { h += '<a class="step" style="background:var(--s-' + s[3] + ')" href="#' + s[4] + '"><span class="n">' + s[0] + '</span><span><h3>' + s[1] + "</h3><p>" + s[2] + "</p></span></a>"; });
+    h += card("", '<p style="margin:0"><b>Tip:</b> the Today tab always opens the real date. Use Month or Week to open another day.</p>', "one");
+    h += card("Install it", '<p class="note" style="margin:0">iPhone or iPad: tap Share, then Add to Home Screen. Android or desktop Chrome and Edge: tap the install icon in the address bar, or the menu, then Install app.</p>');
+    return { html: h + tabbar("") };
+  };
+
+  P.year = function () {
+    var t = todayMs(), h = header("Year " + YEAR) + '<div class="ymonths" style="margin-top:12px">';
+    for (var m = 1; m <= 12; m++) {
+      h += '<a class="ym" href="#/month/' + m + '"><b>' + MONTHS[m - 1] + '</b><div class="g">';
+      "MTWTFSS".split("").forEach(function (x) { h += "<i>" + x + "</i>"; });
+      var first = dt(ut(YEAR, m, 1)).dow, n = new Date(Date.UTC(YEAR, m, 0)).getUTCDate(), i;
+      for (i = 0; i < first; i++) h += "<span></span>";
+      for (i = 1; i <= n; i++) h += '<span class="' + (ut(YEAR, m, i) === t ? "now" : "") + '">' + i + "</span>";
+      h += "</div></a>";
+    }
+    return { html: h + "</div>" + tabbar("home") };
+  };
+
+  P.month = function (a) {
+    var m = Math.max(1, Math.min(12, +a[0] || 1)), t = todayMs(), h;
+    h = header(MONTHS[m - 1] + " " + YEAR, { prev: m > 1 ? "/month/" + (m - 1) : null, next: m < 12 ? "/month/" + (m + 1) : null });
+    h += monthTabs(m, "month");
+    var first = dt(ut(YEAR, m, 1)).dow, n = new Date(Date.UTC(YEAR, m, 0)).getUTCDate();
+    var cells = [], i;
+    for (i = 0; i < first; i++) cells.push(null);
+    for (i = 1; i <= n; i++) cells.push(i);
+    while (cells.length % 7) cells.push(null);
+    h += '<div class="cal"><div class="h">Wk</div>' + DOW.map(function (d) { return '<div class="h">' + d.slice(0, 3) + "</div>"; }).join("");
+    var r, c;
+    for (r = 0; r < cells.length / 7; r++) {
+      var row = cells.slice(r * 7, r * 7 + 7), firstDay = row.filter(Boolean)[0];
+      var wk = weekOf(ut(YEAR, m, firstDay));
+      h += link("/week/" + wk, "Wk " + wk, "wkbtn");
+      for (c = 0; c < 7; c++) {
+        var d = row[c];
+        if (!d) { h += '<span class="cell void"></span>'; continue; }
+        var ms = ut(YEAR, m, d), md = pad(m) + pad(d);
+        var has = get("must:" + md) || get("dump:" + md) || get("done:" + md);
+        h += '<a class="cell' + (c >= 5 ? " we" : "") + (ms === t ? " now" : "") + '" href="#/day/' + md + '">' + d + (has ? '<span class="dot"></span>' : "") + "</a>";
+      }
+    }
+    h += "</div>";
+    h += card("Appointments", A("appt:" + m, 5, "Dates, times, places"), "t-month");
+    h += '<div class="grid2">' + card("Focus", A("focus:" + m, 3, ""), "t-month") + card("Let it go", A("let:" + m, 3, ""), "t-month") + "</div>";
+    h += link("/habit/" + m, "Habits for " + MONTHS[m - 1], "btn ghost");
+    return { html: h + tabbar("month") };
+  };
+
+  P.habit = function (a) {
+    var m = Math.max(1, Math.min(12, +a[0] || 1)), t = todayMs();
+    var nd = new Date(Date.UTC(YEAR, m, 0)).getUTCDate(), d, r;
+    var h = header("Habits", { prev: m > 1 ? "/habit/" + (m - 1) : null, next: m < 12 ? "/habit/" + (m + 1) : null }) + monthTabs(m, "habit");
+    h += '<p class="sub" style="margin:4px 0 10px">' + MONTHS[m - 1] + " " + YEAR + "</p>";
+    h += '<div class="hscroll"><table class="htab"><thead><tr><th class="name">Habit</th>';
+    for (d = 1; d <= nd; d++) { var o = dt(ut(YEAR, m, d)); h += "<th" + (ut(YEAR, m, d) === t ? ' style="color:var(--coral)"' : "") + ">" + d + "<br>" + "MTWTFSS"[o.dow] + "</th>"; }
+    h += "</tr></thead><tbody>";
+    for (r = 1; r <= 9; r++) {
+      h += '<tr><td class="name">' + T("hn:" + m + ":" + r, "Habit " + r) + "</td>";
+      for (d = 1; d <= nd; d++) h += '<td><button class="hb' + (get("h:" + m + ":" + r + ":" + d) ? " on" : "") + '" data-toggle="h:' + m + ":" + r + ":" + d + '" aria-label="Habit ' + r + " day " + d + '"></button></td>';
+      h += "</tr>";
+    }
+    h += "</tbody></table></div>" + link("/month/" + m, MONTHS[m - 1], "btn ghost");
+    return { html: h + tabbar("") };
+  };
+
+  P.week = function (a) {
+    var w = Math.max(1, Math.min(52, +a[0] || 1)), days = weekDays(w), t = todayMs(), wm = weekMonth(w);
+    var x = days[0], y = days[days.length - 1], ox = dt(x), oy = dt(y);
+    var span = short(x) + " - " + (ox.m === oy.m ? oy.d : short(y)) + ", " + oy.y;
+    var h = header("Week " + w, { prev: w > 1 ? "/week/" + (w - 1) : null, next: w < 52 ? "/week/" + (w + 1) : null, sub: span });
+    h += '<div class="row" style="margin:10px 0;gap:8px">' + link("/month/" + wm, MONTHS[wm - 1], "pill") + link("/reset/" + w, "Reset", "pill") + "</div>";
+    var top = "";
+    for (var j = 1; j <= 3; j++) top += '<div class="row">' + C("top:" + w + ":" + j) + T("topt:" + w + ":" + j, "Top " + j) + "</div>";
+    h += card("Top 3", top, "one");
+    days.forEach(function (ms) {
+      var o = dt(ms), md = mmdd(o);
+      var must = get("must:" + md);
+      h += '<a class="dayrow' + (ms === t ? " now" : "") + '" href="#/day/' + md + '"><b>' + DOW[o.dow] + "</b><span>" + short(ms) + (must ? " - " + esc(must) : "") + '</span><i class="go">&rsaquo;</i></a>';
+    });
+    h += card("Week reset", '<div class="row"><span class="lbl">Wins</span>' + T("ww:" + w) + '</div><div class="row"><span class="lbl">Let go</span>' + T("wl:" + w) + '</div><div class="hl row" style="margin-top:8px"><span class="lbl" style="min-width:90px">One thing</span>' + T("wn:" + w, "Next week's one thing") + "</div>", "t-week");
+    return { html: h + tabbar("week") };
+  };
+
+  P.dump = function (a) {
+    var md = a[0], o = parseMD(md), ms = ut(YEAR, o.m, o.d), nb = dayNeighbours(ms, "dump");
+    var h = header("Brain Dump", { prev: nb.prev, next: nb.next, sub: longDate(ms) }) + dayTabs(md, "dump");
+    h += '<textarea class="dumpbox" data-k="dump:' + md + '" placeholder="Empty your head here. No order, no rules.">' + esc(get("dump:" + md)) + "</textarea>";
+    h += link("/sort/" + md, "Next: Sort It", "btn");
+    return { html: h + tabbar("day") };
+  };
+
+  var CATS = ["Task", "Idea", "Shopping", "Appt.", "Let it go"];
+  P.sort = function (a) {
+    var md = a[0], o = parseMD(md), ms = ut(YEAR, o.m, o.d), nb = dayNeighbours(ms, "sort");
+    var h = header("Sort It", { prev: nb.prev, next: nb.next, sub: longDate(ms) }) + dayTabs(md, "sort");
+    var dump = get("dump:" + md);
+    if (dump) h += card("From your Brain Dump", '<p class="note" style="white-space:pre-wrap;margin:0;max-height:140px;overflow:auto">' + esc(dump) + "</p>", "t-dump");
+    for (var i = 1; i <= 8; i++) {
+      var k = "s:" + md + ":" + i, cur = get(k + ":c");
+      h += '<div class="sortrow"><div class="row">' + T(k + ":t", "Item " + i) + '<label class="todaylbl">' + C(k + ":today") + "Today</label></div><div class=\"chips\">";
+      CATS.forEach(function (c) { h += '<label><input type="radio" name="' + k + ':c" data-radio="' + k + ':c" value="' + c + '"' + (cur === c ? " checked" : "") + ">" + c + "</label>"; });
+      h += "</div></div>";
+    }
+    h += link("/day/" + md, "Next: Today", "btn");
+    return { html: h + tabbar("day") };
+  };
+
+  P.day = function (a) {
+    var md = a[0], o = parseMD(md), ms = ut(YEAR, o.m, o.d), nb = dayNeighbours(ms, "day");
+    var h = header("Today", { prev: nb.prev, next: nb.next, sub: longDate(ms) }) + dayTabs(md, "day");
+    h += '<div class="row" style="gap:8px;margin:0 0 6px">' + link("/week/" + weekOf(ms), "Week " + weekOf(ms), "pill") + link("/month/" + o.m, MONTHS[o.m - 1], "pill") + "</div>";
+    var sent = [];
+    for (var i = 1; i <= 8; i++) { var k = "s:" + md + ":" + i; if (get(k + ":today") && get(k + ":t")) sent.push(esc(get(k + ":t")) + (get(k + ":c") ? ' <span class="muted">(' + esc(get(k + ":c")) + ")</span>" : "")); }
+    if (sent.length) h += card("Sent from Sort It", '<ul class="sent">' + sent.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ul>", "t-sort");
+    h += card("Must-do", '<div class="row">' + C("done:" + md, true) + T("must:" + md, "The one thing") + "</div>" + '<div class="row" style="margin-top:6px"><span class="lbl">Tiny step</span>' + T("step:" + md, "Smallest first step") + '</div><div class="row"><span class="lbl">Smaller</span>' + T("small:" + md, "Smaller version") + "</div>", "one");
+    var opt = "";
+    for (var j = 1; j <= 2; j++) opt += card("Optional " + j, '<div class="row">' + C("od:" + md + ":" + j) + T("o:" + md + ":" + j) + "</div>" + T("o2:" + md + ":" + j), "t-day");
+    h += '<div class="grid2">' + opt + "</div>";
+    var parts = ["Morning", "Afternoon", "Evening"], pb = "";
+    parts.forEach(function (p) { pb += card(p, A("p:" + md + ":" + p, 4), "t-notes"); });
+    h += '<div class="grid3">' + pb + "</div>";
+    h += card("", '<div class="row"><span class="lbl">Win of the day</span>' + T("win:" + md) + '</div><div class="row"><span class="lbl">Let it go</span>' + T("let:" + md) + "</div>", "t-reflect");
+    return { html: h + tabbar("day") };
+  };
+
+  P.reset = function (a) {
+    var w = Math.max(1, Math.min(52, +a[0] || weekOf(todayTarget()))), k = "r:" + w;
+    var h = header("Reset", { prev: w > 1 ? "/reset/" + (w - 1) : null, next: w < 52 ? "/reset/" + (w + 1) : null, sub: "Week " + w });
+    var inbox = "";
+    for (var i = 1; i <= 5; i++) inbox += '<div class="row">' + C(k + ":i" + i) + T(k + ":it" + i, "Inbox item " + i) + "</div>";
+    h += card("Clear the inbox", inbox, "t-reflect");
+    h += card("", '<div class="row">' + C(k + ":wf") + '<b style="flex:1;color:var(--deep)">Review Waiting For</b>' + link("/list/wait/1", "Open list", "pill") + "</div>", "t-sort");
+    h += card("Next week's one thing", A(k + ":one", 3, "What matters most next week?"), "one");
+    h += '<div class="grid2">' + card("Wins", A(k + ":wins", 5), "t-reflect") + card("Let go", A(k + ":let", 5), "t-reflect") + "</div>";
+    h += link("/week/" + w, "Week " + w, "btn ghost");
+    return { html: h + tabbar("") };
+  };
+
+  var LISTS = { wait: "Waiting For", shopl: "Shopping", idea: "Ideas", win: "Wins", note: "Notes" };
+  P.list = function (a) {
+    var kind = LISTS[a[0]] ? a[0] : "note", pg = Math.max(1, +a[1] || 1), k = kind + ":" + pg, i;
+    var h = header(LISTS[kind], { sub: "Page " + pg });
+    if (kind === "wait") {
+      h += '<div class="row muted" style="font-weight:700;padding:0 4px"><span style="flex:2">Waiting for</span><span style="flex:1">From</span><span style="flex:1">Asked</span><span style="width:34px">Done</span></div>';
+      for (i = 1; i <= 12; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i) + '</span><span style="flex:1">' + T(k + ":b" + i) + '</span><span style="flex:1">' + T(k + ":c" + i) + "</span>" + C(k + ":d" + i) + "</div>";
+    } else if (kind === "shopl") {
+      for (i = 1; i <= 20; i++) h += '<div class="row">' + C(k + ":d" + i) + T(k + ":t" + i, "Item") + "</div>";
+    } else {
+      h += '<textarea class="dumpbox" data-k="' + k + '" placeholder="Write here">' + esc(get(k)) + "</textarea>";
+    }
+    h += '<div class="pager">' + (pg > 1 ? link("/list/" + kind + "/" + (pg - 1), "&lsaquo; Page " + (pg - 1), "btn ghost") : "") + link("/list/" + kind + "/" + (pg + 1), "Add page " + (pg + 1) + " &rsaquo;", "btn ghost") + "</div>";
+    return { html: h + tabbar("") };
+  };
+
+  /* ---------- router ---------- */
+  var app = document.getElementById("app");
+  function route() {
+    var parts = (location.hash || "#/home").replace(/^#\/?/, "").split("/");
+    var name = parts.shift() || "home";
+    if ((name === "dump" || name === "sort" || name === "day") && !/^\d{4}$/.test(parts[0] || "")) parts = [mmdd(dt(todayTarget()))];
+    if (!P[name]) { name = "home"; parts = []; }
+    var r;
+    try { r = P[name](parts); } catch (e) { r = { html: header("Ripple") + card("Something went wrong", "<p>" + esc(e.message) + "</p>" + link("/home", "Back home", "btn")) }; }
+    app.innerHTML = r.html;
+    window.scrollTo(0, 0);
+    autoGrow();
+    document.title = "Ripple - " + name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  function autoGrow() {
+    document.querySelectorAll("textarea:not(.dumpbox)").forEach(function (t) { t.style.height = "auto"; t.style.height = Math.max(t.scrollHeight, 44) + "px"; });
+  }
+
+  /* ---------- input binding ---------- */
+  app.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t.dataset) return;
+    if (t.dataset.k && (t.type === "text" || t.tagName === "TEXTAREA")) { set(t.dataset.k, t.value); if (t.tagName === "TEXTAREA" && !t.classList.contains("dumpbox")) autoGrow(); }
+  });
+  app.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.type === "checkbox" && t.dataset.k) set(t.dataset.k, t.checked);
+    if (t.type === "radio" && t.dataset.radio) set(t.dataset.radio, t.value);
+  });
+  app.addEventListener("click", function (e) {
+    var tg = e.target.closest("[data-toggle]");
+    if (tg) { var k = tg.dataset.toggle, v = !get(k); set(k, v); tg.classList.toggle("on", v); return; }
+    var rd = e.target.closest("input[type=radio]");
+    if (rd && rd.dataset.radio && rd.dataset.was === "1") { set(rd.dataset.radio, ""); rd.checked = false; rd.dataset.was = ""; return; }
+    if (rd) { document.querySelectorAll('input[data-radio="' + rd.dataset.radio + '"]').forEach(function (x) { x.dataset.was = ""; }); rd.dataset.was = "1"; }
+    if (e.target.closest("[data-act=settings]")) openSettings();
+  });
+
+  /* ---------- theme ---------- */
+  var mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function applyTheme() {
+    var s = data.settings.theme, dark = s === "dark" || (s === "auto" && mq && mq.matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", dark ? "#1D181C" : "#FFF8EE");
+  }
+  if (mq && mq.addEventListener) mq.addEventListener("change", applyTheme);
+
+  /* ---------- settings sheet ---------- */
+  var deferredInstall = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferredInstall = e; });
+  function openSettings() {
+    var s = document.createElement("div");
+    s.className = "sheet";
+    var th = data.settings.theme;
+    s.innerHTML = '<div class="sheet-in" role="dialog" aria-label="Settings"><h2>Settings</h2>' +
+      '<div class="minitabs">' + ["auto", "light", "dark"].map(function (x) { return '<button class="minitab' + (th === x ? " on" : "") + '" data-theme="' + x + '">' + x.charAt(0).toUpperCase() + x.slice(1) + "</button>"; }).join("") + "</div>" +
+      (deferredInstall ? '<button class="btn ghost" data-do="install">Install Ripple on this device</button>' : "") +
+      '<button class="btn ghost" data-do="export">Back up my planner (download file)</button>' +
+      '<button class="btn ghost" data-do="import">Restore from a backup file</button>' +
+      '<button class="btn ghost" data-do="erase">Erase everything on this device</button>' +
+      '<button class="btn" data-do="close">Done</button><p class="note ctr" id="setmsg">Your planner is saved only on this device. Back up before clearing browser data or changing phones.</p>' +
+      '<input type="file" id="impfile" accept="application/json,.json" hidden></div>';
+    document.body.appendChild(s);
+    function msg(t) { s.querySelector("#setmsg").textContent = t; }
+    s.addEventListener("click", function (e) {
+      if (e.target === s) return s.remove();
+      var b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.theme) { data.settings.theme = b.dataset.theme; persist(); applyTheme(); s.querySelectorAll("[data-theme]").forEach(function (x) { x.classList.toggle("on", x === b); }); }
+      var d = b.dataset["do"];
+      if (d === "close") s.remove();
+      if (d === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; s.remove(); }
+      if (d === "export") {
+        var blob = new Blob([JSON.stringify(data)], { type: "application/json" }), a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = "ripple-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000); msg("Backup downloaded.");
+      }
+      if (d === "import") s.querySelector("#impfile").click();
+      if (d === "erase" && window.confirm("Erase everything you have written in Ripple on this device? This cannot be undone.")) {
+        data = { v: {}, settings: data.settings }; localStorage.setItem(STORE_KEY, JSON.stringify(data)); s.remove(); route();
+      }
+    });
+    s.querySelector("#impfile").addEventListener("change", function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        try {
+          var j = JSON.parse(rd.result);
+          if (!j || typeof j.v !== "object") throw new Error("bad");
+          data = { v: j.v, settings: j.settings || data.settings }; localStorage.setItem(STORE_KEY, JSON.stringify(data)); applyTheme(); s.remove(); route();
+        } catch (err) { msg("That file is not a Ripple backup."); }
+      };
+      rd.readAsText(f);
+    });
+  }
+
+  /* ---------- boot ---------- */
+  applyTheme();
+  window.addEventListener("hashchange", route);
+  route();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () {});
+})();
