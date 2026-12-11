@@ -131,7 +131,7 @@
 
   P.howto = function () {
     var o = dt(todayTarget()), md = mmdd(o);
-    var steps = [["1", "Dump", "Get it out of your head", "dump", "/dump/" + md], ["2", "Sort", "Pick what goes to today", "sort", "/sort/" + md], ["3", "Today", "One must-do. One tiny step.", "day", "/day/" + md], ["4", "Reset", "Weekly reset. Choose next week's one thing.", "reflect", "/reset/" + weekOf(todayTarget())]];
+    var steps = [["1", "Dump", "Get it out of your head", "dump", "/dump/" + md], ["2", "Sort", "Pick what goes to today", "sort", "/sort/" + md], ["3", "Today", "Pick your one must-do.", "day", "/day/" + md], ["4", "Reset", "Weekly reset. Choose next week's one thing.", "reflect", "/reset/" + weekOf(todayTarget())]];
     var h = header("How to use");
     steps.forEach(function (s) { h += '<a class="step" style="background:var(--s-' + s[3] + ')" href="#' + s[4] + '"><span class="n">' + s[0] + '</span><span><h3>' + s[1] + "</h3><p>" + s[2] + "</p></span></a>"; });
     h += card("", '<p style="margin:0"><b>Tip:</b> the Today tab always opens the real date. Use Month or Week to open another day.</p>', "one");
@@ -248,7 +248,7 @@
     var sent = [];
     for (var i = 1; i <= 8; i++) { var k = "s:" + md + ":" + i; if (get(k + ":today") && get(k + ":t")) sent.push(esc(get(k + ":t")) + (get(k + ":c") ? ' <span class="muted">(' + esc(get(k + ":c")) + ")</span>" : "")); }
     if (sent.length) h += card("Sent from Sort It", '<ul class="sent">' + sent.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ul>", "t-sort");
-    h += card("Must-do", '<div class="row">' + C("done:" + md, true) + T("must:" + md, "The one thing") + "</div>" + '<div class="row" style="margin-top:6px"><span class="lbl">Tiny step</span>' + T("step:" + md, "Smallest first step") + '</div><div class="row"><span class="lbl">Smaller</span>' + T("small:" + md, "Smaller version") + "</div>", "one");
+    h += card("Must-do", '<div class="row">' + C("done:" + md, true) + T("must:" + md, "The one thing") + "</div>", "one");
     var opt = "";
     for (var j = 1; j <= 2; j++) opt += card("Optional " + j, '<div class="row">' + C("od:" + md + ":" + j) + T("o:" + md + ":" + j) + "</div>" + T("o2:" + md + ":" + j), "t-day");
     h += '<div class="grid2">' + opt + "</div>";
