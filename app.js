@@ -112,7 +112,7 @@
   /* ---------- pages ---------- */
   var P = {};
 
-  function homeInner() {
+  function homeInner(tilesOnly) {
     var t = todayMs(), tt = todayTarget(), o = dt(tt), banner = "";
     if (!inYear(t)) banner = card("", '<p class="ctr" style="margin:0"><b>Your ' + YEAR + " planner starts Fri 1 Jan.</b><br>Today opens Jan 1 until then. You can start dumping now.</p>", "one");
     var tiles = [
@@ -120,6 +120,11 @@
       ["Today", "/day/" + mmdd(o), "today", "day"], ["Habits", "/habit/" + o.m, "habits", "habit"], ["Reset", "/reset/" + weekOf(tt), "reset", "reflect"],
       ["Waiting For", "/list/wait/1", "wait", "sort"], ["Shopping", "/list/shopl/1", "shopping", "notes"], ["Ideas", "/list/idea/1", "ideas", "notes"], ["Wins", "/list/win/1", "wins", "notes"]
     ];
+    if (tilesOnly) {
+      var s = '<div class="tiles">';
+      tiles.forEach(function (x) { s += '<a class="tile" style="background:var(--s-' + x[3] + ')" href="#' + x[1] + '"><span class="ic" style="background:var(--t-' + x[3] + ')">' + svg(x[2]) + "</span>" + x[0] + "</a>"; });
+      return s + "</div>";
+    }
     var h = '<div class="hero"><div class="rings" role="img" aria-label="Ripple"></div><h2>Ripple</h2><p class="tag">Brain Dump &amp; Reset Planner</p><p>Get it out, sort it out, one step at a time.</p></div>';
     h += banner + link("/dump/" + mmdd(o), "Start today: Brain Dump", "btn");
     h += '<div class="tiles">';
@@ -439,7 +444,7 @@
     }
     var wheel = p.querySelector(".hw-wheel"), dot = p.querySelector(".hw-dot"), rng = p.querySelector("input[type=range]"), sw = p.querySelector(".hw-sw"), smp = p.querySelector(".hw-sample");
     function open(o, slide) {
-      if (o) { homeSlide.innerHTML = homeInner(); show(slide === undefined ? curSlide : slide); }
+      if (o) { homeSlide.innerHTML = homeInner(true); show(slide === undefined ? curSlide : slide); }
       p.classList.toggle("open", o); tab.classList.toggle("hide", o); tabHome.classList.toggle("hide", o);
       tab.setAttribute("aria-expanded", o ? "true" : "false"); tabHome.setAttribute("aria-expanded", o ? "true" : "false"); p.setAttribute("aria-hidden", o ? "false" : "true");
     }
@@ -491,7 +496,7 @@
       var t = e.touches[0], dx = t.clientX - sw0.x, dy = t.clientY - sw0.y, W = p.offsetWidth || 270;
       if (!sw0.drag) {
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw0 = null; return; }
-        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { sw0.drag = true; if (sw0.mode === "open") { homeSlide.innerHTML = homeInner(); show(curSlide); } }
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { sw0.drag = true; if (sw0.mode === "open") { homeSlide.innerHTML = homeInner(true); show(curSlide); } }
         else return;
       }
       sw0.dx = dx;
