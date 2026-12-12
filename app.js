@@ -112,7 +112,7 @@
   /* ---------- pages ---------- */
   var P = {};
 
-  P.home = function () {
+  function homeInner() {
     var t = todayMs(), tt = todayTarget(), o = dt(tt), banner = "";
     if (!inYear(t)) banner = card("", '<p class="ctr" style="margin:0"><b>Your ' + YEAR + " planner starts Fri 1 Jan.</b><br>Today opens Jan 1 until then. You can start dumping now.</p>", "one");
     var tiles = [
@@ -120,13 +120,16 @@
       ["Today", "/day/" + mmdd(o), "today", "day"], ["Habits", "/habit/" + o.m, "habits", "habit"], ["Reset", "/reset/" + weekOf(tt), "reset", "reflect"],
       ["Waiting For", "/list/wait/1", "wait", "sort"], ["Shopping", "/list/shopl/1", "shopping", "notes"], ["Ideas", "/list/idea/1", "ideas", "notes"], ["Wins", "/list/win/1", "wins", "notes"]
     ];
-    var h = header("Home") + '<div class="hero"><div class="rings" role="img" aria-label="Ripple"></div><h2>Ripple</h2><p class="tag">Brain Dump &amp; Reset Planner</p><p>Get it out, sort it out, one step at a time.</p></div>';
+    var h = '<div class="hero"><div class="rings" role="img" aria-label="Ripple"></div><h2>Ripple</h2><p class="tag">Brain Dump &amp; Reset Planner</p><p>Get it out, sort it out, one step at a time.</p></div>';
     h += banner + link("/dump/" + mmdd(o), "Start today: Brain Dump", "btn");
     h += '<div class="tiles">';
     tiles.forEach(function (x) { h += '<a class="tile" style="background:var(--s-' + x[3] + ')" href="#' + x[1] + '"><span class="ic" style="background:var(--t-' + x[3] + ')">' + svg(x[2]) + "</span>" + x[0] + "</a>"; });
     h += "</div>" + link("/howto", "Start here: How to use", "btn ghost");
     h += '<p class="note ctr">Everything you type is saved on this device. Back it up any time in Settings.</p>';
-    return { html: h + tabbar("home") };
+    return h;
+  }
+  P.home = function () {
+    return { html: header("Home") + homeInner() + tabbar("home") };
   };
 
   P.howto = function () {
@@ -412,9 +415,13 @@
     var tab = document.createElement("button");
     tab.className = "hw-tab"; tab.setAttribute("aria-label", "Handwriting"); tab.setAttribute("aria-expanded", "false");
     tab.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/></svg>';
+    var tabHome = document.createElement("button");
+    tabHome.className = "hw-tab hw-tab-home"; tabHome.setAttribute("aria-label", "Home slide"); tabHome.setAttribute("aria-expanded", "false");
+    tabHome.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>';
     var p = document.createElement("aside");
     p.className = "hw-panel"; p.setAttribute("aria-label", "Handwriting"); p.setAttribute("aria-hidden", "true");
-    p.innerHTML = '<div class="hw-top"><b>Handwriting</b><button class="hw-x" aria-label="Close">&times;</button></div>' +
+    p.innerHTML = '<div class="hw-top"><div class="hw-seg" role="tablist"><button class="hw-sg" role="tab" data-slide="0">Home</button><button class="hw-sg" role="tab" data-slide="1">Writing</button></div><button class="hw-x" aria-label="Close">&times;</button></div>' +
+      '<div class="hw-view"><div class="hw-track"><section class="hw-slide hw-home" aria-label="Home"></section><section class="hw-slide hw-write" aria-label="Handwriting">' +
       '<div class="hw-fonts" role="radiogroup" aria-label="Handwriting style">' + HW_FONTS.map(function (f) {
         return '<button class="hw-f" role="radio" data-font="' + f.id + '"' + (f.css ? ' style="font-family:\'' + f.css + '\';font-size:' + (19 * Math.min(f.size, 1.3)) + 'px"' : "") + ">" + f.name + "</button>";
       }).join("") + "</div>" +
@@ -422,10 +429,20 @@
       '<div class="hw-wheel" role="slider" aria-label="Colour wheel" tabindex="0"><i class="hw-dot"></i></div>' +
       '<label class="hw-lbl hw-light">Light<input type="range" min="25" max="100" value="85" aria-label="Brightness"><span>Dark</span></label>' +
       '<div class="hw-prev"><span class="hw-sw"></span><span class="hw-sample">The quick brown fox</span></div>' +
-      '<button class="hw-reset">Reset to default</button>';
-    document.body.appendChild(tab); document.body.appendChild(p);
+      '<button class="hw-reset">Reset to default</button></section></div></div>';
+    document.body.appendChild(tab); document.body.appendChild(tabHome); document.body.appendChild(p);
+    var track = p.querySelector(".hw-track"), homeSlide = p.querySelector(".hw-home"), writeSlide = p.querySelector(".hw-write"), curSlide = 0;
+    function show(i) {
+      curSlide = i; track.style.transform = "translateX(" + (-50 * i) + "%)";
+      p.querySelectorAll(".hw-sg").forEach(function (b) { var on = +b.dataset.slide === i; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+      if (i === 0) { writeSlide.setAttribute("inert", ""); homeSlide.removeAttribute("inert"); } else { homeSlide.setAttribute("inert", ""); writeSlide.removeAttribute("inert"); }
+    }
     var wheel = p.querySelector(".hw-wheel"), dot = p.querySelector(".hw-dot"), rng = p.querySelector("input[type=range]"), sw = p.querySelector(".hw-sw"), smp = p.querySelector(".hw-sample");
-    function open(o) { p.classList.toggle("open", o); tab.classList.toggle("hide", o); tab.setAttribute("aria-expanded", o ? "true" : "false"); p.setAttribute("aria-hidden", o ? "false" : "true"); }
+    function open(o, slide) {
+      if (o) { homeSlide.innerHTML = homeInner(); show(slide === undefined ? curSlide : slide); }
+      p.classList.toggle("open", o); tab.classList.toggle("hide", o); tabHome.classList.toggle("hide", o);
+      tab.setAttribute("aria-expanded", o ? "true" : "false"); tabHome.setAttribute("aria-expanded", o ? "true" : "false"); p.setAttribute("aria-hidden", o ? "false" : "true");
+    }
     function sync() {
       var st = hwState(), c = st.color || HW_PRESET, hex = hsv2hex(c.h, c.s, c.v), a = c.h * Math.PI / 180, r = c.s * 50;
       p.querySelectorAll(".hw-f").forEach(function (b) { var on = b.dataset.font === st.font; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
@@ -449,12 +466,45 @@
     wheel.addEventListener("pointercancel", function () { wheel.dataset.drag = ""; });
     rng.addEventListener("input", function () { var st = hwState(), c = st.color || HW_PRESET; st.color = { h: c.h, s: c.s, v: rng.value / 100 }; applyHW(); sync(); persist(); });
     p.addEventListener("click", function (e) {
+      if (e.target.closest("a")) { open(false); return; }
       var b = e.target.closest("button"); if (!b) return;
+      if (b.classList.contains("hw-sg")) { show(+b.dataset.slide); return; }
       if (b.classList.contains("hw-x")) open(false);
       if (b.dataset.font) { hwState().font = b.dataset.font; applyHW(); sync(); persist(); autoGrow(); }
       if (b.classList.contains("hw-reset")) { data.settings.hw = { font: "default", color: null }; applyHW(); sync(); persist(); autoGrow(); }
     });
-    tab.addEventListener("click", function () { open(true); });
+    tab.addEventListener("click", function () { open(true, 1); });
+    tabHome.addEventListener("click", function () { open(true, 0); });
+    /* thumb swipe: drag in from the left edge to open, drag left on the slide to close. Only horizontal drags count; vertical stays scroll. */
+    var sw0 = null;
+    function endSwipe() { sw0 = null; p.style.transition = ""; p.style.transform = ""; p.style.visibility = ""; }
+    document.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) { sw0 = null; return; }
+      var t = e.touches[0], isOpen = p.classList.contains("open"), mode = null;
+      if (!isOpen && t.clientX <= 24) mode = "open";
+      else if (isOpen && p.contains(e.target) && !e.target.closest(".hw-wheel, input[type=range]")) mode = "close";
+      if (!mode) { sw0 = null; return; }
+      sw0 = { mode: mode, x: t.clientX, y: t.clientY, drag: false, dx: 0 };
+    }, { passive: true });
+    document.addEventListener("touchmove", function (e) {
+      if (!sw0) return;
+      var t = e.touches[0], dx = t.clientX - sw0.x, dy = t.clientY - sw0.y, W = p.offsetWidth || 270;
+      if (!sw0.drag) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw0 = null; return; }
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { sw0.drag = true; if (sw0.mode === "open") { homeSlide.innerHTML = homeInner(); show(curSlide); } }
+        else return;
+      }
+      sw0.dx = dx;
+      var x = sw0.mode === "open" ? Math.min(0, Math.max(-W, -W + dx)) : Math.min(0, Math.max(-W, dx));
+      p.style.transition = "none"; p.style.visibility = "visible"; p.style.transform = "translateX(" + x + "px)";
+    }, { passive: true });
+    document.addEventListener("touchend", function () {
+      if (!sw0) return;
+      var s = sw0, W = p.offsetWidth || 270; endSwipe();
+      if (!s.drag) return;
+      if (s.mode === "open") open(s.dx > W * 0.3); else open(!(s.dx < -W * 0.25));
+    });
+    document.addEventListener("touchcancel", function () { if (sw0 && sw0.drag) { var m = sw0.mode; endSwipe(); open(m === "close"); } else sw0 = null; });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
     window.__hwSync = sync;
     sync();
