@@ -149,6 +149,9 @@ textarea{resize:none;overflow:hidden}
 @font-face{font-family:"HW Kalam";src:url(hw-kalam.ttf);font-display:swap}
 @font-face{font-family:"HW Shadows";src:url(hw-shadows.ttf);font-display:swap}
 @font-face{font-family:"HW Reenie";src:url(hw-reenie.ttf);font-display:swap}
+@font-face{font-family:"HW Handlee";src:url(hw-handlee.ttf);font-display:swap}
+@font-face{font-family:"HW Gloria";src:url(hw-gloria.ttf);font-display:swap}
+@font-face{font-family:"HW Architects";src:url(hw-architects.ttf);font-display:swap}
 
 /* things you write get the chosen handwriting */
 .hw-on #app input[type=text],.hw-on #app textarea{font-family:var(--hw-font,AH),AH,system-ui,sans-serif;font-size:calc(1em * var(--hw-size,1))}
@@ -159,11 +162,11 @@ textarea{resize:none;overflow:hidden}
 .hw-on #app .sent li{color:var(--hw-color,var(--ink))}
 
 /* side slide: edge tab + see-through panel covering only part of the screen */
-.hw-tab{position:fixed;right:0;top:38%;z-index:40;width:42px;height:56px;border:2px solid var(--line);border-right:0;border-radius:16px 0 0 16px;background:color-mix(in srgb,var(--fill) 72%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--deep);display:grid;place-items:center;padding:0;transition:transform .25s,opacity .25s}
-.hw-tab.hide{transform:translateX(60px);opacity:0;pointer-events:none}
-.hw-panel{position:fixed;right:0;top:12%;z-index:45;width:min(250px,58vw);max-height:84vh;overflow-y:auto;padding:12px 12px 14px;border:2px solid var(--line);border-right:0;border-radius:26px 0 0 26px;
-  background:color-mix(in srgb,var(--bg) 34%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:-6px 8px 28px rgba(0,0,0,.18);
-  transform:translateX(105%);visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s}
+.hw-tab{position:fixed;left:0;top:38%;z-index:40;width:42px;height:56px;border:2px solid var(--line);border-left:0;border-radius:0 16px 16px 0;background:color-mix(in srgb,var(--fill) 72%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--deep);display:grid;place-items:center;padding:0;transition:transform .25s,opacity .25s}
+.hw-tab.hide{transform:translateX(-60px);opacity:0;pointer-events:none}
+.hw-panel{position:fixed;left:0;top:12%;z-index:45;width:min(250px,58vw);max-height:84vh;overflow-y:auto;padding:12px 12px 14px;border:2px solid var(--line);border-left:0;border-radius:0 26px 26px 0;
+  background:color-mix(in srgb,var(--bg) 34%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:6px 8px 28px rgba(0,0,0,.18);
+  transform:translateX(-105%);visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s}
 .hw-panel.open{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s}
 .hw-top{display:flex;align-items:center;justify-content:space-between;color:var(--deep);font-size:20px;margin-bottom:8px}
 .hw-x{width:36px;height:36px;border-radius:12px;border:2px solid var(--line);background:color-mix(in srgb,var(--fill) 60%,transparent);color:var(--deep);font-size:24px;line-height:1;padding:0}
