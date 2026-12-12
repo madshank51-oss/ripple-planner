@@ -391,7 +391,10 @@
     { id: "indie", name: "Indie Flower", css: "HW Indie Flower", size: 1 },
     { id: "kalam", name: "Kalam", css: "HW Kalam", size: 1 },
     { id: "shadows", name: "Shadows Into Light", css: "HW Shadows", size: 1.15 },
-    { id: "reenie", name: "Reenie Beanie", css: "HW Reenie", size: 1.55 }
+    { id: "reenie", name: "Reenie Beanie", css: "HW Reenie", size: 1.55 },
+    { id: "handlee", name: "Handlee", css: "HW Handlee", size: 1.1 },
+    { id: "gloria", name: "Gloria Hallelujah", css: "HW Gloria", size: 0.95 },
+    { id: "architects", name: "Architects Daughter", css: "HW Architects", size: 1.05 }
   ];
   var HW_PRESET = { h: 12, s: 0.7, v: 0.85 };
   function hsv2hex(h, s, v) {

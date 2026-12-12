@@ -1,6 +1,6 @@
-﻿var CACHE = "ripple-v5";
+﻿var CACHE = "ripple-v6";
 var FILES = ["./", "index.html", "style.css", "app.js", "manifest.json", "AH-Regular.ttf", "AH-Bold.ttf",
-  "hw-caveat.ttf", "hw-patrick.ttf", "hw-indie.ttf", "hw-kalam.ttf", "hw-shadows.ttf", "hw-reenie.ttf",
+  "hw-caveat.ttf", "hw-patrick.ttf", "hw-indie.ttf", "hw-kalam.ttf", "hw-shadows.ttf", "hw-reenie.ttf", "hw-handlee.ttf", "hw-gloria.ttf", "hw-architects.ttf",
   "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) {
