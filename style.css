@@ -1,4 +1,4 @@
-@font-face{font-family:AH;src:url(AH-Regular.ttf);font-weight:400;font-display:swap}
+﻿@font-face{font-family:AH;src:url(AH-Regular.ttf);font-weight:400;font-display:swap}
 @font-face{font-family:AH;src:url(AH-Bold.ttf);font-weight:700;font-display:swap}
 
 :root{
@@ -141,3 +141,45 @@ textarea{resize:none;overflow:hidden}
 .daynav a{flex:1;text-align:center;padding:8px;border-radius:12px;border:2px solid var(--line);background:var(--fill);color:var(--deep);font-weight:700;font-size:14px}
 .bar{height:10px;border-radius:5px;background:var(--emptyline);overflow:hidden;margin:6px 0}
 .bar i{display:block;height:100%;background:var(--coral)}
+
+/* handwriting fonts (bundled so they work offline) */
+@font-face{font-family:"HW Caveat";src:url(hw-caveat.ttf);font-display:swap}
+@font-face{font-family:"HW Patrick Hand";src:url(hw-patrick.ttf);font-display:swap}
+@font-face{font-family:"HW Indie Flower";src:url(hw-indie.ttf);font-display:swap}
+@font-face{font-family:"HW Kalam";src:url(hw-kalam.ttf);font-display:swap}
+@font-face{font-family:"HW Shadows";src:url(hw-shadows.ttf);font-display:swap}
+@font-face{font-family:"HW Reenie";src:url(hw-reenie.ttf);font-display:swap}
+
+/* things you write get the chosen handwriting */
+.hw-on #app input[type=text],.hw-on #app textarea{font-family:var(--hw-font,AH),AH,system-ui,sans-serif;font-size:calc(1em * var(--hw-size,1))}
+.hw-on #app input[type=text],.hw-on #app textarea{color:var(--hw-color,var(--ink))}
+.hw-on #app .sortrow input[type=text]{font-size:calc(1em * var(--hw-size,1))}
+.hw-on #app .dumpbox{line-height:38px}
+.hw-on #app .sent li,.hw-on #app .dayrow span{font-family:var(--hw-font,AH),AH,system-ui,sans-serif}
+.hw-on #app .sent li{color:var(--hw-color,var(--ink))}
+
+/* side slide: edge tab + see-through panel covering only part of the screen */
+.hw-tab{position:fixed;right:0;top:38%;z-index:40;width:42px;height:56px;border:2px solid var(--line);border-right:0;border-radius:16px 0 0 16px;background:color-mix(in srgb,var(--fill) 72%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--deep);display:grid;place-items:center;padding:0;transition:transform .25s,opacity .25s}
+.hw-tab.hide{transform:translateX(60px);opacity:0;pointer-events:none}
+.hw-panel{position:fixed;right:0;top:12%;z-index:45;width:min(250px,58vw);max-height:84vh;overflow-y:auto;padding:12px 12px 14px;border:2px solid var(--line);border-right:0;border-radius:26px 0 0 26px;
+  background:color-mix(in srgb,var(--bg) 34%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:-6px 8px 28px rgba(0,0,0,.18);
+  transform:translateX(105%);visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s}
+.hw-panel.open{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.hw-top{display:flex;align-items:center;justify-content:space-between;color:var(--deep);font-size:20px;margin-bottom:8px}
+.hw-x{width:36px;height:36px;border-radius:12px;border:2px solid var(--line);background:color-mix(in srgb,var(--fill) 60%,transparent);color:var(--deep);font-size:24px;line-height:1;padding:0}
+.hw-fonts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hw-f{padding:8px 6px;border-radius:12px;border:2px solid var(--line);background:color-mix(in srgb,var(--fill) 55%,transparent);color:var(--ink);font-size:17px;line-height:1.1;min-height:42px;text-align:center}
+.hw-f.on{background:var(--coral);border-color:var(--deep);color:#fff}
+.hw-lbl{margin:12px 0 6px;font-weight:700;color:var(--deep);font-size:15px;display:block}
+.hw-wheel{--wb:1;position:relative;width:min(150px,100%);aspect-ratio:1;margin:0 auto;border-radius:50%;touch-action:none;cursor:crosshair;border:2px solid var(--line);
+  background:radial-gradient(circle closest-side,#fff,rgba(255,255,255,0)),conic-gradient(from 0deg,#ff3b30,#ffcc00,#34c759,#00c7be,#007aff,#af52de,#ff2d92,#ff3b30);
+  box-shadow:inset 0 0 0 100vmax rgba(0,0,0,calc(1 - var(--wb)))}
+.hw-dot{position:absolute;width:26px;height:26px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.35);transform:translate(-50%,-50%);pointer-events:none}
+.hw-light{display:flex;align-items:center;gap:8px}
+.hw-light input{flex:1;accent-color:var(--coral);height:28px;margin:0}
+.hw-light span{font-weight:400;font-size:13px}
+.hw-prev{display:flex;align-items:center;gap:10px;margin:10px 0;padding:8px 10px;border-radius:14px;border:2px solid var(--line);background:color-mix(in srgb,var(--fill) 55%,transparent)}
+.hw-sw{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line)}
+.hw-sample{font-size:24px;line-height:1.1}
+.hw-reset{width:100%;padding:10px;border-radius:14px;border:2px solid var(--line);background:color-mix(in srgb,var(--fill) 55%,transparent);color:var(--deep);font-weight:700}
+@media(max-height:520px){.hw-panel{top:4%;max-height:92vh}}

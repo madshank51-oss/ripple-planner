@@ -376,14 +376,90 @@
         try {
           var j = JSON.parse(rd.result);
           if (!j || typeof j.v !== "object") throw new Error("bad");
-          data = { v: j.v, settings: j.settings || data.settings }; localStorage.setItem(STORE_KEY, JSON.stringify(data)); applyTheme(); s.remove(); route();
+          data = { v: j.v, settings: j.settings || data.settings }; localStorage.setItem(STORE_KEY, JSON.stringify(data)); applyTheme(); applyHW(); if (window.__hwSync) window.__hwSync(); s.remove(); route();
         } catch (err) { msg("That file is not a Ripple backup."); }
       };
       rd.readAsText(f);
     });
   }
 
+  /* ---------- handwriting side slide ---------- */
+  var HW_FONTS = [
+    { id: "default", name: "Planner", css: "", size: 1 },
+    { id: "caveat", name: "Caveat", css: "HW Caveat", size: 1.3 },
+    { id: "patrick", name: "Patrick Hand", css: "HW Patrick Hand", size: 1.05 },
+    { id: "indie", name: "Indie Flower", css: "HW Indie Flower", size: 1 },
+    { id: "kalam", name: "Kalam", css: "HW Kalam", size: 1 },
+    { id: "shadows", name: "Shadows Into Light", css: "HW Shadows", size: 1.15 },
+    { id: "reenie", name: "Reenie Beanie", css: "HW Reenie", size: 1.55 }
+  ];
+  var HW_PRESET = { h: 12, s: 0.7, v: 0.85 };
+  function hsv2hex(h, s, v) {
+    var f = function (n) { var k = (n + h / 60) % 6, x = v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); return Math.round(x * 255); };
+    return "#" + [f(5), f(3), f(1)].map(function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+  }
+  function hwState() { if (!data.settings.hw) data.settings.hw = { font: "default", color: null }; return data.settings.hw; }
+  function applyHW() {
+    var st = hwState(), f = HW_FONTS.filter(function (x) { return x.id === st.font; })[0] || HW_FONTS[0], r = document.documentElement.style;
+    if (f.css) { r.setProperty("--hw-font", '"' + f.css + '"'); r.setProperty("--hw-size", f.size); } else { r.removeProperty("--hw-font"); r.removeProperty("--hw-size"); }
+    if (st.color) { r.setProperty("--hw-color", hsv2hex(st.color.h, st.color.s, st.color.v)); } else { r.removeProperty("--hw-color"); }
+    document.documentElement.classList.toggle("hw-on", !!(f.css || st.color));
+  }
+  function buildHW() {
+    var tab = document.createElement("button");
+    tab.className = "hw-tab"; tab.setAttribute("aria-label", "Handwriting"); tab.setAttribute("aria-expanded", "false");
+    tab.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/></svg>';
+    var p = document.createElement("aside");
+    p.className = "hw-panel"; p.setAttribute("aria-label", "Handwriting"); p.setAttribute("aria-hidden", "true");
+    p.innerHTML = '<div class="hw-top"><b>Handwriting</b><button class="hw-x" aria-label="Close">&times;</button></div>' +
+      '<div class="hw-fonts" role="radiogroup" aria-label="Handwriting style">' + HW_FONTS.map(function (f) {
+        return '<button class="hw-f" role="radio" data-font="' + f.id + '"' + (f.css ? ' style="font-family:\'' + f.css + '\';font-size:' + (19 * Math.min(f.size, 1.3)) + 'px"' : "") + ">" + f.name + "</button>";
+      }).join("") + "</div>" +
+      '<div class="hw-lbl">Colour</div>' +
+      '<div class="hw-wheel" role="slider" aria-label="Colour wheel" tabindex="0"><i class="hw-dot"></i></div>' +
+      '<label class="hw-lbl hw-light">Light<input type="range" min="25" max="100" value="85" aria-label="Brightness"><span>Dark</span></label>' +
+      '<div class="hw-prev"><span class="hw-sw"></span><span class="hw-sample">The quick brown fox</span></div>' +
+      '<button class="hw-reset">Reset to default</button>';
+    document.body.appendChild(tab); document.body.appendChild(p);
+    var wheel = p.querySelector(".hw-wheel"), dot = p.querySelector(".hw-dot"), rng = p.querySelector("input[type=range]"), sw = p.querySelector(".hw-sw"), smp = p.querySelector(".hw-sample");
+    function open(o) { p.classList.toggle("open", o); tab.classList.toggle("hide", o); tab.setAttribute("aria-expanded", o ? "true" : "false"); p.setAttribute("aria-hidden", o ? "false" : "true"); }
+    function sync() {
+      var st = hwState(), c = st.color || HW_PRESET, hex = hsv2hex(c.h, c.s, c.v), a = c.h * Math.PI / 180, r = c.s * 50;
+      p.querySelectorAll(".hw-f").forEach(function (b) { var on = b.dataset.font === st.font; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+      dot.style.left = (50 + Math.sin(a) * r) + "%"; dot.style.top = (50 - Math.cos(a) * r) + "%"; dot.style.background = hex;
+      dot.style.opacity = st.color ? 1 : 0.45;
+      wheel.style.setProperty("--wb", (0.3 + 0.7 * c.v).toFixed(2));
+      rng.value = Math.round(c.v * 100);
+      sw.style.background = st.color ? hex : "var(--ink)";
+      var f = HW_FONTS.filter(function (x) { return x.id === st.font; })[0] || HW_FONTS[0];
+      smp.style.fontFamily = f.css ? "'" + f.css + "'" : "inherit"; smp.style.color = st.color ? hex : "var(--ink)";
+    }
+    function pick(e) {
+      var b = wheel.getBoundingClientRect(), R = b.width / 2, dx = e.clientX - (b.left + R), dy = e.clientY - (b.top + R);
+      var h = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, s = Math.min(1, Math.sqrt(dx * dx + dy * dy) / R), st = hwState();
+      st.color = { h: Math.round(h), s: Math.round(s * 100) / 100, v: (st.color || HW_PRESET).v };
+      applyHW(); sync(); persist();
+    }
+    wheel.addEventListener("pointerdown", function (e) { wheel.setPointerCapture(e.pointerId); wheel.dataset.drag = "1"; pick(e); e.preventDefault(); });
+    wheel.addEventListener("pointermove", function (e) { if (wheel.dataset.drag) pick(e); });
+    wheel.addEventListener("pointerup", function () { wheel.dataset.drag = ""; });
+    wheel.addEventListener("pointercancel", function () { wheel.dataset.drag = ""; });
+    rng.addEventListener("input", function () { var st = hwState(), c = st.color || HW_PRESET; st.color = { h: c.h, s: c.s, v: rng.value / 100 }; applyHW(); sync(); persist(); });
+    p.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      if (b.classList.contains("hw-x")) open(false);
+      if (b.dataset.font) { hwState().font = b.dataset.font; applyHW(); sync(); persist(); autoGrow(); }
+      if (b.classList.contains("hw-reset")) { data.settings.hw = { font: "default", color: null }; applyHW(); sync(); persist(); autoGrow(); }
+    });
+    tab.addEventListener("click", function () { open(true); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") open(false); });
+    window.__hwSync = sync;
+    sync();
+  }
+
   /* ---------- boot ---------- */
+  applyHW();
+  buildHW();
   applyTheme();
   window.addEventListener("hashchange", route);
   route();
