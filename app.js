@@ -106,7 +106,6 @@
     h += opts.prev ? '<a class="iconbtn" href="#' + opts.prev + '" aria-label="Previous">' + svg("left", 'width="22" height="22"') + "</a>" : "";
     h += "<h1>" + esc(title) + "</h1>";
     h += opts.next ? '<a class="iconbtn" href="#' + opts.next + '" aria-label="Next">' + svg("right", 'width="22" height="22"') + "</a>" : "";
-    h += '<button class="iconbtn modebtn' + (penMode() ? " on" : "") + '" data-act="mode" aria-label="' + (penMode() ? "Writing with pen. Tap to type with the keyboard." : "Typing with keyboard. Tap to write with a pen.") + '">' + svg(penMode() ? "pen" : "keyboard", 'width="22" height="22"') + "</button>";
     h += '<button class="iconbtn" data-act="settings" aria-label="Settings">' + svg("gear", 'width="22" height="22"') + "</button>";
     h += "</div>";
     if (opts.sub) h += '<p class="sub">' + opts.sub + "</p>";
@@ -282,9 +281,10 @@
     for (var i = 1; i <= 8; i++) { var k = "s:" + md + ":" + i; if (get(k + ":today") && get(k + ":t")) sent.push(esc(get(k + ":t")) + (get(k + ":c") ? ' <span class="muted">(' + esc(get(k + ":c")) + ")</span>" : "")); }
     if (sent.length) h += card("Sent from Sort It", '<ul class="sent">' + sent.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ul>", "t-sort");
     h += card("Must-do", '<div class="row top">' + C("done:" + md, true) + A("must:" + md, 4, "The one thing", "", "tall") + "</div>", "one");
-    var opt = "";
-    for (var j = 1; j <= 2; j++) opt += card("Optional " + j, '<div class="row">' + C("od:" + md + ":" + j) + T("o:" + md + ":" + j) + "</div>" + T("o2:" + md + ":" + j), "t-day");
-    h += '<div class="grid2">' + opt + "</div>";
+    /* Optional 1 and 2 are now one slot; anything already typed in the old Optional 2 folds into it */
+    var ok = "o:" + md + ":1", ok1 = "o:" + md + ":2", ok2 = "o2:" + md + ":1";
+    [ok1, ok2].forEach(function (old) { if (get(old)) { set(ok, (get(ok) ? get(ok) + "\n" : "") + get(old)); set(old, ""); } });
+    h += '<section class="card t-day"><div class="row optname"><h2>Optional</h2>' + C("od:" + md + ":1") + "</div>" + A(ok, 4, "", "", "tall") + "</section>";
     var parts = ["Morning", "Afternoon", "Evening"], pb = "";
     parts.forEach(function (p) { pb += card(p, A("p:" + md + ":" + p, 4, "", "", "tall"), "t-notes"); });
     h += '<div class="grid3">' + pb + "</div>";
@@ -350,12 +350,20 @@
     x.clearRect(0, 0, c.width, c.height); x.lineCap = "round"; x.lineJoin = "round"; x.lineWidth = 2.6 * d;
     all.forEach(function (s) { x.strokeStyle = x.fillStyle = s.c || inkDefault(); strokePath(x, s.p, k); });
   }
-  function inkTools(sl) {
-    var old = sl.querySelector(".inktools"); if (old) old.remove();
-    if (!(get("ink:" + sl.dataset.slot) || []).length) return;
-    var t = document.createElement("div"); t.className = "inktools";
-    t.innerHTML = '<button type="button" data-ink="undo" aria-label="Undo last stroke">' + svg("undo", 'width="16" height="16"') + '</button><button type="button" data-ink="clear" aria-label="Clear handwriting">' + svg("x", 'width="16" height="16"') + "</button>";
-    sl.appendChild(t);
+  /* Undo and Clear live in the Writing side slide and act on the slot you last wrote in (outlined on the page). */
+  var lastInk = null;
+  function markInk() {
+    document.querySelectorAll("#app .slot.ink-on").forEach(function (n) { n.classList.remove("ink-on"); });
+    var sl = lastInk && slotEl(lastInk); if (sl && penMode()) sl.classList.add("ink-on");
+  }
+  function inkAction(what) {
+    if (!penMode()) { toast("Switch to Pen first."); return; }
+    var sl = lastInk && slotEl(lastInk);
+    if (!sl) { toast("Write in a slot with the pen first. Undo and Clear work on the slot you last wrote in."); return; }
+    var key = "ink:" + lastInk, st = (get(key) || []).slice();
+    if (!st.length) { toast("Nothing written in that slot yet."); return; }
+    if (what === "undo") st.pop(); else st = [];
+    set(key, st.length ? st : ""); mountInk(); markInk();
   }
   function bindInk(sl, c) {
     var cur = null, scrollY0 = null, key = "ink:" + sl.dataset.slot;
@@ -364,7 +372,7 @@
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (e.pointerType === "touch" && data.settings.finger === false) { scrollY0 = e.clientY; return; }   /* finger scrolls only if "Finger draws" was switched off */
       try { c.setPointerCapture(e.pointerId); } catch (x) {}
-      cur = { c: inkColour(), p: [pt(e)] }; drawInk(c, cur); e.preventDefault();
+      cur = { c: inkColour(), p: [pt(e)] }; lastInk = sl.dataset.slot; markInk(); drawInk(c, cur); e.preventDefault();
     });
     c.addEventListener("pointermove", function (e) {
       if (!cur) { if (e.pointerType === "touch" && scrollY0 !== null) { window.scrollBy(0, scrollY0 - e.clientY); scrollY0 = e.clientY; } return; }
@@ -374,21 +382,23 @@
     });
     function end() {
       if (!cur) return;
-      var arr = (get(key) || []).slice(); arr.push(cur); cur = null; set(key, arr); drawInk(c); inkTools(sl);
+      var arr = (get(key) || []).slice(); arr.push(cur); cur = null; set(key, arr); drawInk(c);
     }
     c.addEventListener("pointerup", function (e) { scrollY0 = null; end(); }); c.addEventListener("pointercancel", function () { scrollY0 = null; end(); });
   }
   function mountInk() {
     if (inkRO) { inkRO.disconnect(); inkRO = null; }
+    document.querySelectorAll("#app .slot.pen").forEach(function (sl) { var o = sl.querySelector("canvas.ink"); if (o) o.remove(); sl.classList.remove("pen"); });
     if (!penMode()) return;
     if (window.ResizeObserver) inkRO = new ResizeObserver(function (es) { es.forEach(function (en) { var c = en.target.querySelector("canvas.ink"); if (c) sizeInk(c); }); });
     document.querySelectorAll("#app .slot").forEach(function (sl) {
       var old = sl.querySelector("canvas.ink"); if (old) old.remove();
       sl.classList.add("pen");
       var c = document.createElement("canvas"); c.className = "ink"; c.setAttribute("aria-label", "Write here with your pen");
-      sl.appendChild(c); sizeInk(c); bindInk(sl, c); inkTools(sl);
+      sl.appendChild(c); sizeInk(c); bindInk(sl, c);
       if (inkRO) inkRO.observe(sl);
     });
+    markInk();
   }
 
   /* ---------- reminders ---------- */
@@ -489,7 +499,7 @@
     app.innerHTML = r.html;
     window.scrollTo(0, 0);
     autoGrow();
-    mountInk();
+    lastInk = null; mountInk();
     document.title = "Ripple - " + name.charAt(0).toUpperCase() + name.slice(1);
   }
   function autoGrow() {
@@ -515,15 +525,8 @@
     if (rd) { document.querySelectorAll('input[data-radio="' + rd.dataset.radio + '"]').forEach(function (x) { x.dataset.was = ""; }); rd.dataset.was = "1"; }
     if (e.target.closest("[data-act=settings]")) { openSettings(); return; }
     if (e.target.closest("[data-act=back]")) { if (navIdx > 0) history.back(); return; }
-    if (e.target.closest("[data-act=mode]")) { data.settings.mode = penMode() ? "type" : "pen"; persist(); route(); toast(penMode() ? "Pen mode: write with your pen or finger. Tap the pen button to go back to typing." : "Keyboard mode: tap a box to type."); return; }
     var bl = e.target.closest("[data-bell]");
     if (bl) { openReminder(bl.dataset.bell); return; }
-    var ik = e.target.closest("[data-ink]");
-    if (ik) {
-      var sl = ik.closest(".slot"), key = "ink:" + sl.dataset.slot, st = (get(key) || []).slice();
-      if (ik.dataset.ink === "undo") st.pop(); else st = [];
-      set(key, st.length ? st : ""); mountInk();
-    }
   });
 
   /* ---------- theme ---------- */
@@ -621,6 +624,11 @@
     p.className = "hw-panel"; p.setAttribute("aria-label", "Handwriting"); p.setAttribute("aria-hidden", "true");
     p.innerHTML = '<div class="hw-top"><div class="hw-seg" role="tablist"><button class="hw-sg" role="tab" data-slide="0">Home</button><button class="hw-sg" role="tab" data-slide="1">Writing</button></div><button class="hw-x" aria-label="Close">&times;</button></div>' +
       '<div class="hw-view"><div class="hw-track"><section class="hw-slide hw-home" aria-label="Home"></section><section class="hw-slide hw-write" aria-label="Handwriting">' +
+      '<div class="hw-lbl hw-first">Write with</div>' +
+      '<div class="hw-modes" role="radiogroup" aria-label="Write with"><button class="hw-m" role="radio" data-mode="type">' + svg("keyboard", 'width="20" height="20"') + 'Keyboard</button><button class="hw-m" role="radio" data-mode="pen">' + svg("pen", 'width="20" height="20"') + 'Pen</button></div>' +
+      '<div class="hw-inkbtns"><button class="hw-ib" data-ink="undo" aria-label="Undo last stroke">' + svg("undo", 'width="18" height="18"') + 'Undo</button><button class="hw-ib" data-ink="clear" aria-label="Clear the slot you last wrote in">' + svg("x", 'width="18" height="18"') + 'Clear</button></div>' +
+      '<p class="hw-hint" id="hwhint"></p>' +
+      '<div class="hw-lbl">Style</div>' +
       '<div class="hw-fonts" role="radiogroup" aria-label="Handwriting style">' + HW_FONTS.map(function (f) {
         return '<button class="hw-f" role="radio" data-font="' + f.id + '"' + (f.css ? ' style="font-family:\'' + f.css + '\';font-size:' + (19 * Math.min(f.size, 1.3)) + 'px"' : "") + ">" + f.name + "</button>";
       }).join("") + "</div>" +
@@ -645,6 +653,9 @@
     function sync() {
       var st = hwState(), c = st.color || HW_PRESET, hex = hsv2hex(c.h, c.s, c.v), a = c.h * Math.PI / 180, r = c.s * 50;
       p.querySelectorAll(".hw-f").forEach(function (b) { var on = b.dataset.font === st.font; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+      p.querySelectorAll(".hw-m").forEach(function (b) { var on = (b.dataset.mode === "pen") === penMode(); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+      p.querySelectorAll(".hw-ib").forEach(function (b) { b.disabled = !penMode(); });
+      p.querySelector("#hwhint").textContent = penMode() ? "Undo and Clear work on the slot you last wrote in." : "Pick Pen to write by hand. Undo and Clear work in Pen mode.";
       dot.style.left = (50 + Math.sin(a) * r) + "%"; dot.style.top = (50 - Math.cos(a) * r) + "%"; dot.style.background = hex;
       dot.style.opacity = st.color ? 1 : 0.45;
       wheel.style.setProperty("--wb", (0.3 + 0.7 * c.v).toFixed(2));
@@ -669,6 +680,8 @@
       var b = e.target.closest("button"); if (!b) return;
       if (b.classList.contains("hw-sg")) { show(+b.dataset.slide); return; }
       if (b.classList.contains("hw-x")) open(false);
+      if (b.dataset.mode) { data.settings.mode = b.dataset.mode; persist(); mountInk(); sync(); return; }
+      if (b.dataset.ink) { inkAction(b.dataset.ink); return; }
       if (b.dataset.font) { hwState().font = b.dataset.font; applyHW(); sync(); persist(); autoGrow(); }
       if (b.classList.contains("hw-reset")) { data.settings.hw = { font: "default", color: null }; applyHW(); sync(); persist(); autoGrow(); }
     });
