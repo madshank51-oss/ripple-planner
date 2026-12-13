@@ -358,16 +358,16 @@
     sl.appendChild(t);
   }
   function bindInk(sl, c) {
-    var cur = null, key = "ink:" + sl.dataset.slot;
+    var cur = null, scrollY0 = null, key = "ink:" + sl.dataset.slot;
     function pt(e) { var b = c.getBoundingClientRect(); return [Math.round((e.clientX - b.left) / b.width * 1000), Math.round((e.clientY - b.top) / b.width * 1000)]; }
     c.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (e.pointerType === "touch" && !data.settings.finger) return;   /* a finger scrolls unless "Finger draws" is on */
+      if (e.pointerType === "touch" && data.settings.finger === false) { scrollY0 = e.clientY; return; }   /* finger scrolls only if "Finger draws" was switched off */
       try { c.setPointerCapture(e.pointerId); } catch (x) {}
       cur = { c: inkColour(), p: [pt(e)] }; drawInk(c, cur); e.preventDefault();
     });
     c.addEventListener("pointermove", function (e) {
-      if (!cur) return;
+      if (!cur) { if (e.pointerType === "touch" && scrollY0 !== null) { window.scrollBy(0, scrollY0 - e.clientY); scrollY0 = e.clientY; } return; }
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
       evs.forEach(function (q) { cur.p.push(pt(q)); });
       drawInk(c, cur); e.preventDefault();
@@ -376,7 +376,7 @@
       if (!cur) return;
       var arr = (get(key) || []).slice(); arr.push(cur); cur = null; set(key, arr); drawInk(c); inkTools(sl);
     }
-    c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+    c.addEventListener("pointerup", function (e) { scrollY0 = null; end(); }); c.addEventListener("pointercancel", function () { scrollY0 = null; end(); });
   }
   function mountInk() {
     if (inkRO) { inkRO.disconnect(); inkRO = null; }
@@ -544,7 +544,7 @@
     var th = data.settings.theme;
     s.innerHTML = '<div class="sheet-in" role="dialog" aria-label="Settings"><h2>Settings</h2>' +
       '<div class="minitabs">' + ["auto", "light", "dark"].map(function (x) { return '<button class="minitab' + (th === x ? " on" : "") + '" data-theme="' + x + '">' + x.charAt(0).toUpperCase() + x.slice(1) + "</button>"; }).join("") + "</div>" +
-      '<button class="btn ghost" data-do="finger">Finger draws in pen mode: ' + (data.settings.finger ? "On" : "Off") + "</button>" +
+      '<button class="btn ghost" data-do="finger">Finger draws in pen mode: ' + (data.settings.finger !== false ? "On" : "Off") + "</button>" +
       (deferredInstall ? '<button class="btn ghost" data-do="install">Install Ripple on this device</button>' : "") +
       '<button class="btn ghost" data-do="export">Back up my planner (download file)</button>' +
       '<button class="btn ghost" data-do="import">Restore from a backup file</button>' +
@@ -559,7 +559,7 @@
       if (b.dataset.theme) { data.settings.theme = b.dataset.theme; persist(); applyTheme(); s.querySelectorAll("[data-theme]").forEach(function (x) { x.classList.toggle("on", x === b); }); }
       var d = b.dataset["do"];
       if (d === "close") s.remove();
-      if (d === "finger") { data.settings.finger = !data.settings.finger; persist(); applyFinger(); b.textContent = "Finger draws in pen mode: " + (data.settings.finger ? "On" : "Off"); msg(data.settings.finger ? "A finger now draws in pen mode. Scroll from the page edges." : "A finger scrolls. A stylus or mouse draws."); }
+      if (d === "finger") { data.settings.finger = data.settings.finger === false; persist(); applyFinger(); b.textContent = "Finger draws in pen mode: " + (data.settings.finger !== false ? "On" : "Off"); msg(data.settings.finger !== false ? "A finger now draws in pen mode." : "A finger scrolls the page. A stylus or mouse draws."); }
       if (d === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; s.remove(); }
       if (d === "export") {
         var blob = new Blob([JSON.stringify(data)], { type: "application/json" }), a = document.createElement("a");
@@ -710,7 +710,7 @@
   }
 
   /* ---------- boot ---------- */
-  function applyFinger() { document.documentElement.classList.toggle("finger", !!data.settings.finger); }
+  function applyFinger() { document.documentElement.classList.toggle("finger", data.settings.finger !== false); }
   applyHW();
   applyFinger();
   buildHW();
