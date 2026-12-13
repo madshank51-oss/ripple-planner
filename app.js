@@ -63,25 +63,50 @@
     ideas: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.7.6 1 1.3 1 2.1h5c0-.8.3-1.5 1-2.1A6 6 0 0 0 12 3z"/>',
     wins: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
     gear: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
-    left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>'
+    left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
+    back: '<path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/>',
+    bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+    pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',
+    keyboard: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   function svg(n, extra) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + (extra || "") + ' aria-hidden="true">' + IC[n] + "</svg>"; }
 
   /* ---------- html helpers ---------- */
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
-  function T(k, ph, extra) { return '<input type="text" data-k="' + esc(k) + '" value="' + esc(get(k)) + '" placeholder="' + esc(ph || "") + '" autocomplete="off" ' + (extra || "") + ">"; }
+  /* a "slot" wraps every writable field: the field itself, a reminder bell (top right) and, in pen mode, an ink canvas.
+     opt "nobell" keeps the wrapper (so pen works) but drops the bell; "raw" skips the wrapper (tiny table cells). */
+  function fmtAt(ms) {
+    var d = new Date(ms), n = new Date(), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return d.toDateString() === n.toDateString() ? t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + t;
+  }
+  function bellHtml(k) {
+    var r = get("rem:" + k), on = r && !r.fired;
+    return '<button type="button" class="bell' + (on ? " on" : "") + '" data-bell="' + esc(k) + '" aria-label="' + (on ? "Reminder set for " + esc(fmtAt(r.at)) + ". Tap to change." : "Add a reminder") + '">' + svg("bell", 'width="18" height="18"') + "</button>" + (on ? '<span class="bell-t">' + esc(fmtAt(r.at)) + "</span>" : "");
+  }
+  function slot(k, inner, cls, opt) {
+    if (opt === "raw") return inner;
+    var r = get("rem:" + k), on = r && !r.fired && opt !== "nobell";
+    return '<div class="slot ' + (cls || "") + (on ? " has-rem" : "") + '" data-slot="' + esc(k) + '">' + inner + (opt === "nobell" ? "" : bellHtml(k)) + "</div>";
+  }
+  function T(k, ph, extra, opt) { return slot(k, '<input type="text" data-k="' + esc(k) + '" value="' + esc(get(k)) + '" placeholder="' + esc(ph || "") + '" autocomplete="off" ' + (extra || "") + ">", "s1", opt); }
   function C(k, big) { return '<input type="checkbox" class="chk' + (big ? " big" : "") + '" data-k="' + esc(k) + '"' + (get(k) ? " checked" : "") + ' aria-label="done">'; }
-  function A(k, rows, ph) { return '<textarea data-k="' + esc(k) + '" rows="' + (rows || 3) + '" placeholder="' + esc(ph || "") + '">' + esc(get(k)) + "</textarea>"; }
+  function A(k, rows, ph, opt, cls) { return slot(k, '<textarea data-k="' + esc(k) + '" rows="' + (rows || 3) + '" placeholder="' + esc(ph || "") + '">' + esc(get(k)) + "</textarea>", "sm" + (cls ? " " + cls : ""), opt); }
   function card(title, body, cls) { return '<section class="card ' + (cls || "") + '">' + (title ? "<h2>" + esc(title) + "</h2>" : "") + body + "</section>"; }
   function link(href, label, cls) { return '<a class="' + (cls || "") + '" href="#' + href + '">' + label + "</a>"; }
 
   /* ---------- chrome ---------- */
+  var navIdx = 0, lastIdx = -1;   /* position of this page in the browser history: Back shows when above 0 */
+  function penMode() { return data.settings.mode === "pen"; }
   function header(title, opts) {
     opts = opts || {};
     var h = '<header class="hdr"><div class="hdr-row">';
+    h += navIdx > 0 ? '<button class="iconbtn back" data-act="back" aria-label="Back to the previous page">' + svg("back", 'width="22" height="22"') + "</button>" : "";
     h += opts.prev ? '<a class="iconbtn" href="#' + opts.prev + '" aria-label="Previous">' + svg("left", 'width="22" height="22"') + "</a>" : "";
     h += "<h1>" + esc(title) + "</h1>";
     h += opts.next ? '<a class="iconbtn" href="#' + opts.next + '" aria-label="Next">' + svg("right", 'width="22" height="22"') + "</a>" : "";
+    h += '<button class="iconbtn modebtn' + (penMode() ? " on" : "") + '" data-act="mode" aria-label="' + (penMode() ? "Writing with pen. Tap to type with the keyboard." : "Typing with keyboard. Tap to write with a pen.") + '">' + svg(penMode() ? "pen" : "keyboard", 'width="22" height="22"') + "</button>";
     h += '<button class="iconbtn" data-act="settings" aria-label="Settings">' + svg("gear", 'width="22" height="22"') + "</button>";
     h += "</div>";
     if (opts.sub) h += '<p class="sub">' + opts.sub + "</p>";
@@ -179,7 +204,7 @@
         var d = row[c];
         if (!d) { h += '<span class="cell void"></span>'; continue; }
         var ms = ut(YEAR, m, d), md = pad(m) + pad(d);
-        var has = get("must:" + md) || get("dump:" + md) || get("done:" + md);
+        var has = get("must:" + md) || get("dump:" + md) || get("done:" + md) || get("ink:must:" + md) || get("ink:dump:" + md);
         h += '<a class="cell' + (c >= 5 ? " we" : "") + (ms === t ? " now" : "") + '" href="#/day/' + md + '">' + d + (has ? '<span class="dot"></span>' : "") + "</a>";
       }
     }
@@ -199,7 +224,7 @@
     for (d = 1; d <= nd; d++) { var o = dt(ut(YEAR, m, d)); h += "<th" + (ut(YEAR, m, d) === t ? ' style="color:var(--coral)"' : "") + ">" + d + "<br>" + "MTWTFSS"[o.dow] + "</th>"; }
     h += "</tr></thead><tbody>";
     for (r = 1; r <= 9; r++) {
-      h += '<tr><td class="name">' + T("hn:" + m + ":" + r, "Habit " + r) + "</td>";
+      h += '<tr><td class="name">' + T("hn:" + m + ":" + r, "Habit " + r, "", "raw") + "</td>";
       for (d = 1; d <= nd; d++) h += '<td><button class="hb' + (get("h:" + m + ":" + r + ":" + d) ? " on" : "") + '" data-toggle="h:' + m + ":" + r + ":" + d + '" aria-label="Habit ' + r + " day " + d + '"></button></td>';
       h += "</tr>";
     }
@@ -228,7 +253,7 @@
   P.dump = function (a) {
     var md = a[0], o = parseMD(md), ms = ut(YEAR, o.m, o.d), nb = dayNeighbours(ms, "dump");
     var h = header("Brain Dump", { prev: nb.prev, next: nb.next, sub: longDate(ms) }) + dayTabs(md, "dump");
-    h += '<textarea class="dumpbox" data-k="dump:' + md + '" placeholder="Empty your head here. No order, no rules.">' + esc(get("dump:" + md)) + "</textarea>";
+    h += slot("dump:" + md, '<textarea class="dumpbox" data-k="dump:' + md + '" placeholder="Empty your head here. No order, no rules.">' + esc(get("dump:" + md)) + "</textarea>", "lg");
     h += link("/sort/" + md, "Next: Sort It", "btn");
     return { html: h + tabbar("day") };
   };
@@ -256,12 +281,12 @@
     var sent = [];
     for (var i = 1; i <= 8; i++) { var k = "s:" + md + ":" + i; if (get(k + ":today") && get(k + ":t")) sent.push(esc(get(k + ":t")) + (get(k + ":c") ? ' <span class="muted">(' + esc(get(k + ":c")) + ")</span>" : "")); }
     if (sent.length) h += card("Sent from Sort It", '<ul class="sent">' + sent.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ul>", "t-sort");
-    h += card("Must-do", '<div class="row">' + C("done:" + md, true) + T("must:" + md, "The one thing") + "</div>", "one");
+    h += card("Must-do", '<div class="row top">' + C("done:" + md, true) + A("must:" + md, 4, "The one thing", "", "tall") + "</div>", "one");
     var opt = "";
     for (var j = 1; j <= 2; j++) opt += card("Optional " + j, '<div class="row">' + C("od:" + md + ":" + j) + T("o:" + md + ":" + j) + "</div>" + T("o2:" + md + ":" + j), "t-day");
     h += '<div class="grid2">' + opt + "</div>";
     var parts = ["Morning", "Afternoon", "Evening"], pb = "";
-    parts.forEach(function (p) { pb += card(p, A("p:" + md + ":" + p, 4), "t-notes"); });
+    parts.forEach(function (p) { pb += card(p, A("p:" + md + ":" + p, 4, "", "", "tall"), "t-notes"); });
     h += '<div class="grid3">' + pb + "</div>";
     h += card("", '<div class="row"><span class="lbl">Win of the day</span>' + T("win:" + md) + '</div><div class="row"><span class="lbl">Let it go</span>' + T("let:" + md) + "</div>", "t-reflect");
     return { html: h + tabbar("day") };
@@ -286,19 +311,175 @@
     var h = header(LISTS[kind], { sub: "Page " + pg });
     if (kind === "wait") {
       h += '<div class="row muted" style="font-weight:700;padding:0 4px"><span style="flex:2">Waiting for</span><span style="flex:1">From</span><span style="flex:1">Asked</span><span style="width:34px">Done</span></div>';
-      for (i = 1; i <= 12; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i) + '</span><span style="flex:1">' + T(k + ":b" + i) + '</span><span style="flex:1">' + T(k + ":c" + i) + "</span>" + C(k + ":d" + i) + "</div>";
+      for (i = 1; i <= 12; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":b" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":c" + i, "", "", "raw") + "</span>" + C(k + ":d" + i) + "</div>";
     } else if (kind === "shopl") {
       for (i = 1; i <= 20; i++) h += '<div class="row">' + C(k + ":d" + i) + T(k + ":t" + i, "Item") + "</div>";
     } else {
-      h += '<textarea class="dumpbox" data-k="' + k + '" placeholder="Write here">' + esc(get(k)) + "</textarea>";
+      h += slot(k, '<textarea class="dumpbox" data-k="' + k + '" placeholder="Write here">' + esc(get(k)) + "</textarea>", "lg");
     }
     h += '<div class="pager">' + (pg > 1 ? link("/list/" + kind + "/" + (pg - 1), "&lsaquo; Page " + (pg - 1), "btn ghost") : "") + link("/list/" + kind + "/" + (pg + 1), "Add page " + (pg + 1) + " &rsaquo;", "btn ghost") + "</div>";
     return { html: h + tabbar("") };
   };
 
+  /* ---------- toast + in-app alert ---------- */
+  function toast(msg) {
+    var t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
+    setTimeout(function () { t.classList.add("out"); setTimeout(function () { t.remove(); }, 450); }, 3600);
+  }
+
+  /* ---------- pen mode: ink layer on every slot ---------- */
+  var inkRO = null;
+  function inkColour() { var c = hwState().color; return c ? hsv2hex(c.h, c.s, c.v) : 0; }
+  function inkDefault() { return document.documentElement.getAttribute("data-theme") === "dark" ? "#F6EADF" : "#4A3B35"; }
+  function sizeInk(c) {
+    var sl = c.parentNode, w = sl.clientWidth, h = sl.clientHeight, d = Math.min(2, window.devicePixelRatio || 1);
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+    drawInk(c);
+  }
+  function strokePath(x, pts, k) {
+    x.beginPath();
+    if (pts.length === 1) { x.arc(pts[0][0] * k, pts[0][1] * k, x.lineWidth / 2, 0, 6.2832); x.fill(); return; }
+    x.moveTo(pts[0][0] * k, pts[0][1] * k);
+    for (var i = 1; i < pts.length - 1; i++) x.quadraticCurveTo(pts[i][0] * k, pts[i][1] * k, (pts[i][0] + pts[i + 1][0]) / 2 * k, (pts[i][1] + pts[i + 1][1]) / 2 * k);
+    x.lineTo(pts[pts.length - 1][0] * k, pts[pts.length - 1][1] * k);
+    x.stroke();
+  }
+  function drawInk(c, live) {
+    var x = c.getContext("2d"), sl = c.parentNode, d = c.width / (sl.clientWidth || 1), k = c.width / 1000, all = (get("ink:" + sl.dataset.slot) || []).concat(live ? [live] : []);
+    x.clearRect(0, 0, c.width, c.height); x.lineCap = "round"; x.lineJoin = "round"; x.lineWidth = 2.6 * d;
+    all.forEach(function (s) { x.strokeStyle = x.fillStyle = s.c || inkDefault(); strokePath(x, s.p, k); });
+  }
+  function inkTools(sl) {
+    var old = sl.querySelector(".inktools"); if (old) old.remove();
+    if (!(get("ink:" + sl.dataset.slot) || []).length) return;
+    var t = document.createElement("div"); t.className = "inktools";
+    t.innerHTML = '<button type="button" data-ink="undo" aria-label="Undo last stroke">' + svg("undo", 'width="16" height="16"') + '</button><button type="button" data-ink="clear" aria-label="Clear handwriting">' + svg("x", 'width="16" height="16"') + "</button>";
+    sl.appendChild(t);
+  }
+  function bindInk(sl, c) {
+    var cur = null, key = "ink:" + sl.dataset.slot;
+    function pt(e) { var b = c.getBoundingClientRect(); return [Math.round((e.clientX - b.left) / b.width * 1000), Math.round((e.clientY - b.top) / b.width * 1000)]; }
+    c.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (e.pointerType === "touch" && !data.settings.finger) return;   /* a finger scrolls unless "Finger draws" is on */
+      try { c.setPointerCapture(e.pointerId); } catch (x) {}
+      cur = { c: inkColour(), p: [pt(e)] }; drawInk(c, cur); e.preventDefault();
+    });
+    c.addEventListener("pointermove", function (e) {
+      if (!cur) return;
+      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
+      evs.forEach(function (q) { cur.p.push(pt(q)); });
+      drawInk(c, cur); e.preventDefault();
+    });
+    function end() {
+      if (!cur) return;
+      var arr = (get(key) || []).slice(); arr.push(cur); cur = null; set(key, arr); drawInk(c); inkTools(sl);
+    }
+    c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  }
+  function mountInk() {
+    if (inkRO) { inkRO.disconnect(); inkRO = null; }
+    if (!penMode()) return;
+    if (window.ResizeObserver) inkRO = new ResizeObserver(function (es) { es.forEach(function (en) { var c = en.target.querySelector("canvas.ink"); if (c) sizeInk(c); }); });
+    document.querySelectorAll("#app .slot").forEach(function (sl) {
+      var old = sl.querySelector("canvas.ink"); if (old) old.remove();
+      sl.classList.add("pen");
+      var c = document.createElement("canvas"); c.className = "ink"; c.setAttribute("aria-label", "Write here with your pen");
+      sl.appendChild(c); sizeInk(c); bindInk(sl, c); inkTools(sl);
+      if (inkRO) inkRO.observe(sl);
+    });
+  }
+
+  /* ---------- reminders ---------- */
+  function slotEl(k) { var all = document.querySelectorAll("#app .slot"), i; for (i = 0; i < all.length; i++) if (all[i].dataset.slot === k) return all[i]; return null; }
+  function refreshBell(k) {
+    var sl = slotEl(k); if (!sl) return;
+    sl.querySelectorAll(".bell,.bell-t").forEach(function (n) { n.remove(); });
+    sl.insertAdjacentHTML("beforeend", bellHtml(k));
+    var r = get("rem:" + k); sl.classList.toggle("has-rem", !!(r && !r.fired));
+  }
+  function localInput(ms) { var d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function defaultRemAt() {
+    var m = (location.hash || "").match(/^#\/(?:day|dump|sort)\/(\d{2})(\d{2})/);
+    if (m) { var d = new Date(YEAR, +m[1] - 1, +m[2], 9, 0); if (d.getTime() > Date.now()) return d.getTime(); }
+    var x = new Date(Date.now() + 3600000); x.setMinutes(0, 0, 0); return x.getTime();
+  }
+  function whereAmI() { var h = document.querySelector("#app h1"), s = document.querySelector("#app .hdr .sub"); return (h ? h.textContent : "Ripple") + (s ? " - " + s.textContent : ""); }
+  function notifState() { return "Notification" in window ? Notification.permission : "unsupported"; }
+  function openReminder(k) {
+    var r = get("rem:" + k), s = document.createElement("div"), txt = get(k);
+    s.className = "sheet";
+    s.innerHTML = '<div class="sheet-in" role="dialog" aria-label="Reminder"><h2>Remind me</h2>' +
+      '<p class="note" style="margin:0 0 10px">' + (typeof txt === "string" && txt ? esc(txt.slice(0, 90)) : "Pick a day and time. Ripple will nudge you.") + "</p>" +
+      '<label class="lbl" for="remat" style="display:block;margin-bottom:6px">When</label><input type="datetime-local" id="remat" class="remin" value="' + localInput(r && !r.fired ? r.at : defaultRemAt()) + '">' +
+      '<button class="btn" data-r="save">Set reminder</button>' + (r ? '<button class="btn ghost" data-r="remove">Remove reminder</button>' : "") + '<button class="btn ghost" data-r="cancel">Cancel</button>' +
+      '<p class="note ctr" id="remmsg">You get a banner whenever Ripple is open or running in the background. A fully closed app cannot wake itself, so open it now and then.</p></div>';
+    document.body.appendChild(s);
+    s.addEventListener("click", function (e) {
+      if (e.target === s) return s.remove();
+      var b = e.target.closest("[data-r]"); if (!b) return;
+      if (b.dataset.r === "cancel") s.remove();
+      if (b.dataset.r === "remove") { set("rem:" + k, ""); refreshBell(k); s.remove(); toast("Reminder removed"); }
+      if (b.dataset.r === "save") {
+        var ms = new Date(s.querySelector("#remat").value).getTime();
+        if (isNaN(ms) || ms <= Date.now()) { s.querySelector("#remmsg").textContent = "Pick a time in the future."; return; }
+        set("rem:" + k, { at: ms, fired: false, where: whereAmI(), page: location.hash || "#/home" });
+        refreshBell(k); s.remove(); toast("Reminder set for " + fmtAt(ms));
+        if (notifState() === "default") { try { Notification.requestPermission(); } catch (x) {} }
+      }
+    });
+  }
+  function alertBar(title, body, href) {
+    var a = document.createElement("div"); a.className = "alertbar"; a.setAttribute("role", "alert");
+    a.innerHTML = '<span class="al-ic">' + svg("bell", 'width="22" height="22"') + '</span><span class="al-tx"><b>' + esc(title) + "</b><br>" + esc(body) + '</span><a class="al-go" href="' + esc(href || "#/home") + '">Open</a><button class="al-x" aria-label="Dismiss">' + svg("x", 'width="16" height="16"') + "</button>";
+    a.addEventListener("click", function (e) { if (e.target.closest(".al-x") || e.target.closest(".al-go")) a.remove(); });
+    document.body.appendChild(a);
+  }
+  function fireReminder(k, r) {
+    var txt = get(k), body = (typeof txt === "string" && txt.trim() ? txt.trim().slice(0, 120) : "Something you planned") + (r.where ? "  (" + r.where + ")" : "");
+    alertBar("Ripple reminder", body, r.page);
+    if (document.hidden && notifState() === "granted") {
+      var opts = { body: body, icon: "icon-192.png", tag: "rem-" + k, data: { href: r.page || "#/home" } };
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function (reg) { if (reg && reg.showNotification) reg.showNotification("Ripple reminder", opts); else new Notification("Ripple reminder", opts); }).catch(function () {});
+      else { try { new Notification("Ripple reminder", opts); } catch (x) {} }
+    }
+  }
+  function dueReminders() {
+    var now = Date.now();
+    Object.keys(data.v).forEach(function (key) {
+      if (key.indexOf("rem:") !== 0) return;
+      var r = data.v[key];
+      if (r && typeof r === "object" && !r.fired && r.at <= now) { r.fired = true; persist(); fireReminder(key.slice(4), r); refreshBell(key.slice(4)); }
+    });
+  }
+  setInterval(dueReminders, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) dueReminders(); });
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", function (e) { if (e.data && e.data.href) location.hash = e.data.href.replace(/^#?/, "#"); });
+
+  /* ---------- opening animation ---------- */
+  function startSplash() {
+    var s = document.getElementById("splash"); if (!s) return false;
+    var seen = false; try { seen = sessionStorage.getItem("ripple.splash") === "1"; } catch (e) {}
+    if (seen) { s.remove(); return false; }
+    try { sessionStorage.setItem("ripple.splash", "1"); } catch (e) {}
+    if (!location.hash || location.hash === "#" || location.hash === "#/") { try { history.replaceState(null, "", "#/home"); } catch (e) {} }   /* keep deep links (e.g. a tapped reminder) */
+    var done = false, reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function finish() { if (done) return; done = true; s.remove(); }
+    s.addEventListener("click", finish);
+    document.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === "Escape" || e.key === " ") finish(); });
+    var ready = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('72px "HW Dancing"'), new Promise(function (r) { setTimeout(r, 1500); })]) : Promise.resolve();
+    ready.catch(function () {}).then(function () { s.classList.add("go"); setTimeout(finish, reduce ? 1800 : 6800); });
+    return true;
+  }
+
   /* ---------- router ---------- */
   var app = document.getElementById("app");
   function route() {
+    var st = null; try { st = history.state; } catch (e) {}
+    navIdx = st && typeof st.i === "number" ? st.i : lastIdx + 1;
+    try { history.replaceState({ i: navIdx }, ""); } catch (e) {}
+    lastIdx = navIdx;
     var parts = (location.hash || "#/home").replace(/^#\/?/, "").split("/");
     var name = parts.shift() || "home";
     if ((name === "dump" || name === "sort" || name === "day") && !/^\d{4}$/.test(parts[0] || "")) parts = [mmdd(dt(todayTarget()))];
@@ -308,6 +489,7 @@
     app.innerHTML = r.html;
     window.scrollTo(0, 0);
     autoGrow();
+    mountInk();
     document.title = "Ripple - " + name.charAt(0).toUpperCase() + name.slice(1);
   }
   function autoGrow() {
@@ -331,7 +513,17 @@
     var rd = e.target.closest("input[type=radio]");
     if (rd && rd.dataset.radio && rd.dataset.was === "1") { set(rd.dataset.radio, ""); rd.checked = false; rd.dataset.was = ""; return; }
     if (rd) { document.querySelectorAll('input[data-radio="' + rd.dataset.radio + '"]').forEach(function (x) { x.dataset.was = ""; }); rd.dataset.was = "1"; }
-    if (e.target.closest("[data-act=settings]")) openSettings();
+    if (e.target.closest("[data-act=settings]")) { openSettings(); return; }
+    if (e.target.closest("[data-act=back]")) { if (navIdx > 0) history.back(); return; }
+    if (e.target.closest("[data-act=mode]")) { data.settings.mode = penMode() ? "type" : "pen"; persist(); route(); toast(penMode() ? "Pen mode: write with your pen or finger. Tap the pen button to go back to typing." : "Keyboard mode: tap a box to type."); return; }
+    var bl = e.target.closest("[data-bell]");
+    if (bl) { openReminder(bl.dataset.bell); return; }
+    var ik = e.target.closest("[data-ink]");
+    if (ik) {
+      var sl = ik.closest(".slot"), key = "ink:" + sl.dataset.slot, st = (get(key) || []).slice();
+      if (ik.dataset.ink === "undo") st.pop(); else st = [];
+      set(key, st.length ? st : ""); mountInk();
+    }
   });
 
   /* ---------- theme ---------- */
@@ -352,6 +544,7 @@
     var th = data.settings.theme;
     s.innerHTML = '<div class="sheet-in" role="dialog" aria-label="Settings"><h2>Settings</h2>' +
       '<div class="minitabs">' + ["auto", "light", "dark"].map(function (x) { return '<button class="minitab' + (th === x ? " on" : "") + '" data-theme="' + x + '">' + x.charAt(0).toUpperCase() + x.slice(1) + "</button>"; }).join("") + "</div>" +
+      '<button class="btn ghost" data-do="finger">Finger draws in pen mode: ' + (data.settings.finger ? "On" : "Off") + "</button>" +
       (deferredInstall ? '<button class="btn ghost" data-do="install">Install Ripple on this device</button>' : "") +
       '<button class="btn ghost" data-do="export">Back up my planner (download file)</button>' +
       '<button class="btn ghost" data-do="import">Restore from a backup file</button>' +
@@ -366,6 +559,7 @@
       if (b.dataset.theme) { data.settings.theme = b.dataset.theme; persist(); applyTheme(); s.querySelectorAll("[data-theme]").forEach(function (x) { x.classList.toggle("on", x === b); }); }
       var d = b.dataset["do"];
       if (d === "close") s.remove();
+      if (d === "finger") { data.settings.finger = !data.settings.finger; persist(); applyFinger(); b.textContent = "Finger draws in pen mode: " + (data.settings.finger ? "On" : "Off"); msg(data.settings.finger ? "A finger now draws in pen mode. Scroll from the page edges." : "A finger scrolls. A stylus or mouse draws."); }
       if (d === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; s.remove(); }
       if (d === "export") {
         var blob = new Blob([JSON.stringify(data)], { type: "application/json" }), a = document.createElement("a");
@@ -516,11 +710,15 @@
   }
 
   /* ---------- boot ---------- */
+  function applyFinger() { document.documentElement.classList.toggle("finger", !!data.settings.finger); }
   applyHW();
+  applyFinger();
   buildHW();
   applyTheme();
+  startSplash();
   window.addEventListener("hashchange", route);
   route();
+  setTimeout(dueReminders, 800);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () {});
 })();
