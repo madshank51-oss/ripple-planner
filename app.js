@@ -69,6 +69,8 @@
     pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',
     keyboard: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    eraser: '<path d="M8 20h11"/><path d="M5.2 14.3l8.6-8.6a2 2 0 0 1 2.8 0l3 3a2 2 0 0 1 0 2.8L11.6 20H8.4l-3.2-3.2a2 2 0 0 1 0-2.5z"/><path d="M9.5 10.5l5 5"/>',
+    hl: '<path d="M9 15l7-7 3 3-7 7H9z"/><path d="M9 15l-2 4 5-1"/><path d="M4 21h6"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   function svg(n, extra) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + (extra || "") + ' aria-hidden="true">' + IC[n] + "</svg>"; }
@@ -111,13 +113,8 @@
     if (opts.sub) h += '<p class="sub">' + opts.sub + "</p>";
     return h + "</header>";
   }
-  function tabbar(active) {
-    var t = todayTarget(), o = dt(t);
-    var tabs = [["home", "Home", "/home", "home"], ["month", "Month", "/month/" + o.m, "month"], ["week", "Week", "/week/" + weekOf(t), "week"], ["day", "Today", "/day/" + mmdd(o), "today"]];
-    var h = '<nav class="tabbar"><div class="tabbar-in">';
-    tabs.forEach(function (x) { h += '<a class="tab' + (active === x[0] ? " on" : "") + '" href="#' + x[2] + '">' + svg(x[3]) + x[1] + "</a>"; });
-    return h + "</div></nav>";
-  }
+  /* The four-link bar at the bottom of the screen was removed: the left Home slide holds the same links. */
+  function tabbar() { return ""; }
   function monthTabs(cur, prefix) {
     var h = '<div class="mtabs">', L = "JFMAMJJASOND";
     for (var m = 1; m <= 12; m++) h += '<a class="mtab' + (m === cur ? " on" : "") + '" href="#/' + prefix + "/" + m + '" aria-label="' + MONTHS[m - 1] + '">' + L[m - 1] + "</a>";
@@ -280,11 +277,11 @@
     var sent = [];
     for (var i = 1; i <= 8; i++) { var k = "s:" + md + ":" + i; if (get(k + ":today") && get(k + ":t")) sent.push(esc(get(k + ":t")) + (get(k + ":c") ? ' <span class="muted">(' + esc(get(k + ":c")) + ")</span>" : "")); }
     if (sent.length) h += card("Sent from Sort It", '<ul class="sent">' + sent.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ul>", "t-sort");
-    h += card("Must-do", '<div class="row top">' + C("done:" + md, true) + A("must:" + md, 4, "The one thing", "", "tall") + "</div>", "one");
+    h += '<section class="card one"><div class="row optname"><h2>Must-do</h2>' + C("done:" + md) + "</div>" + A("must:" + md, 4, "The one thing", "", "tall") + "</section>";
     /* Optional 1 and 2 are now one slot; anything already typed in the old Optional 2 folds into it */
     var ok = "o:" + md + ":1", ok1 = "o:" + md + ":2", ok2 = "o2:" + md + ":1";
     [ok1, ok2].forEach(function (old) { if (get(old)) { set(ok, (get(ok) ? get(ok) + "\n" : "") + get(old)); set(old, ""); } });
-    h += '<section class="card t-day"><div class="row optname"><h2>Optional</h2>' + C("od:" + md + ":1") + "</div>" + A(ok, 4, "", "", "tall") + "</section>";
+    h += '<section class="card t-day"><div class="row optname"><h2>Optional task</h2>' + C("od:" + md + ":1") + "</div>" + A(ok, 4, "", "", "tall") + "</section>";
     var parts = ["Morning", "Afternoon", "Evening"], pb = "";
     parts.forEach(function (p) { pb += card(p, A("p:" + md + ":" + p, 4, "", "", "tall"), "t-notes"); });
     h += '<div class="grid3">' + pb + "</div>";
@@ -345,12 +342,21 @@
     x.lineTo(pts[pts.length - 1][0] * k, pts[pts.length - 1][1] * k);
     x.stroke();
   }
+  /* pen tools: three line thicknesses, a highlighter and an eraser. Width is in screen pixels; the highlighter is see-through. */
+  var TOOLS = { fine: { w: 1.6 }, med: { w: 2.8 }, thick: { w: 5.5 }, hl: { w: 17, hl: true } };
+  function toolId() { var t = data.settings.tool; return (t === "erase" || TOOLS[t]) ? t : "med"; }
   function drawInk(c, live) {
-    var x = c.getContext("2d"), sl = c.parentNode, d = c.width / (sl.clientWidth || 1), k = c.width / 1000, all = (get("ink:" + sl.dataset.slot) || []).concat(live ? [live] : []);
-    x.clearRect(0, 0, c.width, c.height); x.lineCap = "round"; x.lineJoin = "round"; x.lineWidth = 2.6 * d;
-    all.forEach(function (s) { x.strokeStyle = x.fillStyle = s.c || inkDefault(); strokePath(x, s.p, k); });
+    var x = c.getContext("2d"), sl = c.parentNode, d = c.width / (sl.clientWidth || 1), k = c.width / 1000, all = (get("ink:" + sl.dataset.slot) || []).concat(live ? [live] : []), pass;
+    x.clearRect(0, 0, c.width, c.height); x.lineCap = "round"; x.lineJoin = "round";
+    for (pass = 0; pass < 2; pass++) {   /* highlighter strokes first so pen strokes always sit on top of them */
+      all.forEach(function (s) {
+        var hl = s.t === "hl"; if ((pass === 0) !== hl) return;
+        x.globalAlpha = hl ? 0.4 : 1; x.lineWidth = (s.w || 2.6) * d; x.strokeStyle = x.fillStyle = s.c || (hl ? "#FFD83D" : inkDefault()); strokePath(x, s.p, k);
+      });
+    }
+    x.globalAlpha = 1;
   }
-  /* Undo and Clear live in the Writing side slide and act on the slot you last wrote in (outlined on the page). */
+  /* Clear lives in the Writing side slide and acts on the slot you last wrote in (outlined on the page). */
   var lastInk = null;
   function markInk() {
     document.querySelectorAll("#app .slot.ink-on").forEach(function (n) { n.classList.remove("ink-on"); });
@@ -359,32 +365,68 @@
   function inkAction(what) {
     if (!penMode()) { toast("Switch to Pen first."); return; }
     var sl = lastInk && slotEl(lastInk);
-    if (!sl) { toast("Write in a slot with the pen first. Undo and Clear work on the slot you last wrote in."); return; }
+    if (!sl) { toast("Write in a slot with the pen first. Clear works on the slot you last wrote in."); return; }
     var key = "ink:" + lastInk, st = (get(key) || []).slice();
     if (!st.length) { toast("Nothing written in that slot yet."); return; }
-    if (what === "undo") st.pop(); else st = [];
+    if (what === "clear") st = [];
     set(key, st.length ? st : ""); mountInk(); markInk();
   }
+  function segDist(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0, ex = ax + t * dx - px, ey = ay + t * dy - py;
+    return Math.sqrt(ex * ex + ey * ey);
+  }
+  function strokeHit(s, q, r) {
+    var p = s.p, i;
+    if (p.length === 1) return Math.sqrt(Math.pow(p[0][0] - q[0], 2) + Math.pow(p[0][1] - q[1], 2)) <= r;
+    for (i = 1; i < p.length; i++) if (segDist(q[0], q[1], p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]) <= r) return true;
+    return false;
+  }
+  var touchDown = {};   /* touch pointers currently on screen: a second finger means pinch-zoom, never writing */
+  function touchCount() { return Object.keys(touchDown).length; }
   function bindInk(sl, c) {
-    var cur = null, scrollY0 = null, key = "ink:" + sl.dataset.slot;
+    var cur = null, erasing = false, scrollY0 = null, key = "ink:" + sl.dataset.slot;
     function pt(e) { var b = c.getBoundingClientRect(); return [Math.round((e.clientX - b.left) / b.width * 1000), Math.round((e.clientY - b.top) / b.width * 1000)]; }
+    function eraseAt(e) {
+      var b = c.getBoundingClientRect(), r = 14 / b.width * 1000, evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], arr = get(key) || [], n = arr.length;
+      if (!evs.length) evs = [e];
+      evs.forEach(function (q) { var p = pt(q); arr = arr.filter(function (s) { return !strokeHit(s, p, r); }); });
+      if (arr.length !== n) { set(key, arr.length ? arr : ""); drawInk(c); }
+    }
     c.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (e.pointerType === "touch" && data.settings.finger === false) { scrollY0 = e.clientY; return; }   /* finger scrolls only if "Finger draws" was switched off */
+      if (e.pointerType === "touch") {
+        touchDown[e.pointerId] = 1;
+        if (touchCount() > 1) { cur = null; erasing = false; drawInk(c); return; }   /* second finger = pinch zoom, drop the stroke in progress */
+        if (data.settings.finger === false) { scrollY0 = e.clientY; return; }   /* finger scrolls only if "Finger draws" was switched off */
+      }
       try { c.setPointerCapture(e.pointerId); } catch (x) {}
-      cur = { c: inkColour(), p: [pt(e)] }; lastInk = sl.dataset.slot; markInk(); drawInk(c, cur); e.preventDefault();
+      lastInk = sl.dataset.slot; markInk();
+      var tl = toolId();
+      if (tl === "erase") { erasing = true; eraseAt(e); e.preventDefault(); return; }
+      var T2 = TOOLS[tl], col = inkColour();
+      cur = { c: col, p: [pt(e)], w: T2.w }; if (T2.hl) cur.t = "hl";
+      drawInk(c, cur); e.preventDefault();
     });
     c.addEventListener("pointermove", function (e) {
+      if (e.pointerType === "touch" && touchCount() > 1) return;
+      if (erasing) { eraseAt(e); e.preventDefault(); return; }
       if (!cur) { if (e.pointerType === "touch" && scrollY0 !== null) { window.scrollBy(0, scrollY0 - e.clientY); scrollY0 = e.clientY; } return; }
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
       evs.forEach(function (q) { cur.p.push(pt(q)); });
       drawInk(c, cur); e.preventDefault();
     });
     function end() {
+      erasing = false;
       if (!cur) return;
       var arr = (get(key) || []).slice(); arr.push(cur); cur = null; set(key, arr); drawInk(c);
     }
-    c.addEventListener("pointerup", function (e) { scrollY0 = null; end(); }); c.addEventListener("pointercancel", function () { scrollY0 = null; end(); });
+    function up(e) { delete touchDown[e.pointerId]; scrollY0 = null; end(); }
+    function cancel(e) {   /* the browser took the gesture (pinch or scroll): keep nothing half-drawn */
+      delete touchDown[e.pointerId]; scrollY0 = null; erasing = false;
+      if (e.pointerType === "touch" && cur && cur.p.length < 3) { cur = null; drawInk(c); return; }
+      end();
+    }
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", cancel);
   }
   function mountInk() {
     if (inkRO) { inkRO.disconnect(); inkRO = null; }
@@ -471,15 +513,17 @@
   function startSplash() {
     var s = document.getElementById("splash"); if (!s) return false;
     var seen = false; try { seen = sessionStorage.getItem("ripple.splash") === "1"; } catch (e) {}
-    if (seen) { s.remove(); return false; }
+    var h0 = location.hash || "";
+    var deep = h0 !== "" && h0 !== "#" && h0 !== "#/" && h0 !== "#/home";   /* a tapped reminder opens its own page, no splash */
+    if (seen || deep) { s.remove(); return false; }
     try { sessionStorage.setItem("ripple.splash", "1"); } catch (e) {}
-    if (!location.hash || location.hash === "#" || location.hash === "#/") { try { history.replaceState(null, "", "#/home"); } catch (e) {} }   /* keep deep links (e.g. a tapped reminder) */
-    var done = false, reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    function finish() { if (done) return; done = true; s.remove(); }
-    s.addEventListener("click", finish);
-    document.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === "Escape" || e.key === " ") finish(); });
+    try { history.replaceState(null, "", "#/home"); } catch (e) {}
+    var done = false, reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches, btn = document.getElementById("sp-go");
+    function finish() { if (done) return; done = true; s.remove(); if (location.hash !== "#/home") location.hash = "#/home"; }
+    /* the animation plays out, then the Get started bar appears; it is the only way in */
+    if (btn) btn.addEventListener("click", finish);
     var ready = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('72px "HW Dancing"'), new Promise(function (r) { setTimeout(r, 1500); })]) : Promise.resolve();
-    ready.catch(function () {}).then(function () { s.classList.add("go"); setTimeout(finish, reduce ? 1800 : 6800); });
+    ready.catch(function () {}).then(function () { s.classList.add("go"); if (btn) btn.focus({ preventScroll: true }); });
     return true;
   }
 
@@ -624,27 +668,42 @@
     p.className = "hw-panel"; p.setAttribute("aria-label", "Handwriting"); p.setAttribute("aria-hidden", "true");
     p.innerHTML = '<div class="hw-top"><div class="hw-seg" role="tablist"><button class="hw-sg" role="tab" data-slide="0">Home</button><button class="hw-sg" role="tab" data-slide="1">Writing</button></div><button class="hw-x" aria-label="Close">&times;</button></div>' +
       '<div class="hw-view"><div class="hw-track"><section class="hw-slide hw-home" aria-label="Home"></section><section class="hw-slide hw-write" aria-label="Handwriting">' +
-      '<div class="hw-lbl hw-first">Write with</div>' +
-      '<div class="hw-modes" role="radiogroup" aria-label="Write with"><button class="hw-m" role="radio" data-mode="type">' + svg("keyboard", 'width="20" height="20"') + 'Keyboard</button><button class="hw-m" role="radio" data-mode="pen">' + svg("pen", 'width="20" height="20"') + 'Pen</button></div>' +
-      '<div class="hw-inkbtns"><button class="hw-ib" data-ink="undo" aria-label="Undo last stroke">' + svg("undo", 'width="18" height="18"') + 'Undo</button><button class="hw-ib" data-ink="clear" aria-label="Clear the slot you last wrote in">' + svg("x", 'width="18" height="18"') + 'Clear</button></div>' +
-      '<p class="hw-hint" id="hwhint"></p>' +
-      '<div class="hw-lbl">Style</div>' +
+      '<div class="hw-lbl hw-first">Style</div>' +
       '<div class="hw-fonts" role="radiogroup" aria-label="Handwriting style">' + HW_FONTS.map(function (f) {
         return '<button class="hw-f" role="radio" data-font="' + f.id + '"' + (f.css ? ' style="font-family:\'' + f.css + '\';font-size:' + (19 * Math.min(f.size, 1.3)) + 'px"' : "") + ">" + f.name + "</button>";
       }).join("") + "</div>" +
+      '<div class="hw-lbl">Write with</div>' +
+      '<div class="hw-modes" role="radiogroup" aria-label="Write with"><button class="hw-m" role="radio" data-mode="type">' + svg("keyboard", 'width="20" height="20"') + 'Keyboard</button><button class="hw-m" role="radio" data-mode="pen">' + svg("pen", 'width="20" height="20"') + 'Pen</button></div>' +
+      '<div class="hw-tools" role="radiogroup" aria-label="Pen type">' +
+        [["fine", "Fine", "1.5"], ["med", "Medium", "3"], ["thick", "Thick", "6"], ["hl", "Highlighter", "hl"]].map(function (t) {
+          return '<button class="hw-t" role="radio" data-tool="' + t[0] + '"><i class="hw-ln' + (t[2] === "hl" ? " hl" : "") + '"' + (t[2] === "hl" ? "" : ' style="height:' + t[2] + 'px"') + "></i>" + t[1] + "</button>";
+        }).join("") +
+        '<button class="hw-t" role="radio" data-tool="erase">' + svg("eraser", 'width="18" height="18"') + "Eraser</button>" +
+        '<button class="hw-t hw-clr" data-ink="clear" aria-label="Clear the slot you last wrote in">' + svg("x", 'width="16" height="16"') + "Clear slot</button></div>" +
+      '<p class="hw-hint" id="hwhint"></p>' +
       '<div class="hw-lbl">Colour</div>' +
       '<div class="hw-wheel" role="slider" aria-label="Colour wheel" tabindex="0"><i class="hw-dot"></i></div>' +
-      '<label class="hw-lbl hw-light">Light<input type="range" min="25" max="100" value="85" aria-label="Brightness"><span>Dark</span></label>' +
-      '<div class="hw-prev"><span class="hw-sw"></span><span class="hw-sample">The quick brown fox</span></div>' +
-      '<button class="hw-reset">Reset to default</button></section></div></div>';
-    document.body.appendChild(tab); document.body.appendChild(tabHome); document.body.appendChild(p);
+      '<div class="hw-swatches"><button class="hw-bw" data-bw="black" aria-label="Black"><i style="background:#000"></i>Black</button><button class="hw-bw" data-bw="white" aria-label="White"><i style="background:#fff"></i>White</button></div>' +
+      '<div class="hw-prev"><span class="hw-sw"></span><span class="hw-sample">The quick brown fox</span></div></section></div></div>';
+    /* the dock holds both edge tabs and the panel. While you pinch-zoom the page it follows the visible area at its normal size, so the side bars stay with you. */
+    var dock = document.createElement("div"); dock.id = "hwdock";
+    dock.appendChild(tab); dock.appendChild(tabHome); dock.appendChild(p); document.body.appendChild(dock);
+    (function trackZoom() {
+      var vv = window.visualViewport; if (!vv) return;
+      function f() {
+        var s = vv.scale || 1;
+        dock.style.transform = s > 1.01 ? "translate(" + vv.offsetLeft + "px," + vv.offsetTop + "px) scale(" + (1 / s) + ")" : "";
+      }
+      vv.addEventListener("resize", f); vv.addEventListener("scroll", f); f();
+      window.__hwZoom = f;
+    })();
     var track = p.querySelector(".hw-track"), homeSlide = p.querySelector(".hw-home"), writeSlide = p.querySelector(".hw-write"), curSlide = 0;
     function show(i) {
       curSlide = i; track.style.transform = "translateX(" + (-50 * i) + "%)";
       p.querySelectorAll(".hw-sg").forEach(function (b) { var on = +b.dataset.slide === i; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
       if (i === 0) { writeSlide.setAttribute("inert", ""); homeSlide.removeAttribute("inert"); } else { homeSlide.setAttribute("inert", ""); writeSlide.removeAttribute("inert"); }
     }
-    var wheel = p.querySelector(".hw-wheel"), dot = p.querySelector(".hw-dot"), rng = p.querySelector("input[type=range]"), sw = p.querySelector(".hw-sw"), smp = p.querySelector(".hw-sample");
+    var wheel = p.querySelector(".hw-wheel"), dot = p.querySelector(".hw-dot"), sw = p.querySelector(".hw-sw"), smp = p.querySelector(".hw-sample");
     function open(o, slide) {
       if (o) { homeSlide.innerHTML = homeInner(true); show(slide === undefined ? curSlide : slide); }
       p.classList.toggle("open", o); tab.classList.toggle("hide", o); tabHome.classList.toggle("hide", o);
@@ -654,12 +713,13 @@
       var st = hwState(), c = st.color || HW_PRESET, hex = hsv2hex(c.h, c.s, c.v), a = c.h * Math.PI / 180, r = c.s * 50;
       p.querySelectorAll(".hw-f").forEach(function (b) { var on = b.dataset.font === st.font; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
       p.querySelectorAll(".hw-m").forEach(function (b) { var on = (b.dataset.mode === "pen") === penMode(); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
-      p.querySelectorAll(".hw-ib").forEach(function (b) { b.disabled = !penMode(); });
-      p.querySelector("#hwhint").textContent = penMode() ? "Undo and Clear work on the slot you last wrote in." : "Pick Pen to write by hand. Undo and Clear work in Pen mode.";
+      var tl = toolId();
+      p.querySelectorAll(".hw-t[data-tool]").forEach(function (b) { var on = b.dataset.tool === tl; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); b.disabled = !penMode(); });
+      p.querySelectorAll(".hw-clr").forEach(function (b) { b.disabled = !penMode(); });
+      p.querySelectorAll(".hw-bw").forEach(function (b) { var on = !!st.color && st.color.s === 0 && st.color.v === (b.dataset.bw === "white" ? 1 : 0); b.classList.toggle("on", on); });
+      p.querySelector("#hwhint").textContent = penMode() ? (tl === "erase" ? "Drag over your writing to erase it." : "Pick a pen, then write in any slot.") : "Pick Pen to write by hand. The pens and eraser work in Pen mode.";
       dot.style.left = (50 + Math.sin(a) * r) + "%"; dot.style.top = (50 - Math.cos(a) * r) + "%"; dot.style.background = hex;
       dot.style.opacity = st.color ? 1 : 0.45;
-      wheel.style.setProperty("--wb", (0.3 + 0.7 * c.v).toFixed(2));
-      rng.value = Math.round(c.v * 100);
       sw.style.background = st.color ? hex : "var(--ink)";
       var f = HW_FONTS.filter(function (x) { return x.id === st.font; })[0] || HW_FONTS[0];
       smp.style.fontFamily = f.css ? "'" + f.css + "'" : "inherit"; smp.style.color = st.color ? hex : "var(--ink)";
@@ -667,24 +727,27 @@
     function pick(e) {
       var b = wheel.getBoundingClientRect(), R = b.width / 2, dx = e.clientX - (b.left + R), dy = e.clientY - (b.top + R);
       var h = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, s = Math.min(1, Math.sqrt(dx * dx + dy * dy) / R), st = hwState();
-      st.color = { h: Math.round(h), s: Math.round(s * 100) / 100, v: (st.color || HW_PRESET).v };
+      st.color = { h: Math.round(h), s: Math.round(s * 100) / 100, v: 1 };   /* full brightness; black and white have their own boxes */
       applyHW(); sync(); persist();
     }
     wheel.addEventListener("pointerdown", function (e) { wheel.setPointerCapture(e.pointerId); wheel.dataset.drag = "1"; pick(e); e.preventDefault(); });
     wheel.addEventListener("pointermove", function (e) { if (wheel.dataset.drag) pick(e); });
     wheel.addEventListener("pointerup", function () { wheel.dataset.drag = ""; });
     wheel.addEventListener("pointercancel", function () { wheel.dataset.drag = ""; });
-    rng.addEventListener("input", function () { var st = hwState(), c = st.color || HW_PRESET; st.color = { h: c.h, s: c.s, v: rng.value / 100 }; applyHW(); sync(); persist(); });
     p.addEventListener("click", function (e) {
       if (e.target.closest("a")) { open(false); return; }
       var b = e.target.closest("button"); if (!b) return;
       if (b.classList.contains("hw-sg")) { show(+b.dataset.slide); return; }
       if (b.classList.contains("hw-x")) open(false);
       if (b.dataset.mode) { data.settings.mode = b.dataset.mode; persist(); mountInk(); sync(); return; }
+      if (b.dataset.tool) { data.settings.tool = b.dataset.tool; persist(); sync(); return; }
+      if (b.dataset.bw) { hwState().color = { h: 0, s: 0, v: b.dataset.bw === "white" ? 1 : 0 }; applyHW(); sync(); persist(); return; }
       if (b.dataset.ink) { inkAction(b.dataset.ink); return; }
       if (b.dataset.font) { hwState().font = b.dataset.font; applyHW(); sync(); persist(); autoGrow(); }
-      if (b.classList.contains("hw-reset")) { data.settings.hw = { font: "default", color: null }; applyHW(); sync(); persist(); autoGrow(); }
     });
+    /* tapping anywhere off the panel slides it back in */
+    function offTap(e) { if (p.classList.contains("open") && !p.contains(e.target) && !e.target.closest(".hw-tab")) open(false); }
+    document.addEventListener("pointerdown", offTap, true);
     tab.addEventListener("click", function () { open(true, 1); });
     tabHome.addEventListener("click", function () { open(true, 0); });
     /* thumb swipe: drag in from the left edge to open, drag left on the slide to close. Only horizontal drags count; vertical stays scroll. */
