@@ -71,6 +71,7 @@
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     eraser: '<path d="M8 20h11"/><path d="M5.2 14.3l8.6-8.6a2 2 0 0 1 2.8 0l3 3a2 2 0 0 1 0 2.8L11.6 20H8.4l-3.2-3.2a2 2 0 0 1 0-2.5z"/><path d="M9.5 10.5l5 5"/>',
     hl: '<path d="M9 15l7-7 3 3-7 7H9z"/><path d="M9 15l-2 4 5-1"/><path d="M4 21h6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   function svg(n, extra) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' + (extra || "") + ' aria-hidden="true">' + IC[n] + "</svg>"; }
@@ -108,6 +109,7 @@
     h += opts.prev ? '<a class="iconbtn" href="#' + opts.prev + '" aria-label="Previous">' + svg("left", 'width="22" height="22"') + "</a>" : "";
     h += "<h1>" + esc(title) + "</h1>";
     h += opts.next ? '<a class="iconbtn" href="#' + opts.next + '" aria-label="Next">' + svg("right", 'width="22" height="22"') + "</a>" : "";
+    if (title !== "Home") h += '<a class="iconbtn" href="#/home" aria-label="Home">' + svg("home", 'width="22" height="22"') + "</a>";
     h += '<button class="iconbtn" data-act="settings" aria-label="Settings">' + svg("gear", 'width="22" height="22"') + "</button>";
     h += "</div>";
     if (opts.sub) h += '<p class="sub">' + opts.sub + "</p>";
@@ -150,7 +152,7 @@
     h += banner + link("/dump/" + mmdd(o), "Start today: Brain Dump", "btn");
     h += '<div class="tiles">';
     tiles.forEach(function (x) { h += '<a class="tile" style="background:var(--s-' + x[3] + ')" href="#' + x[1] + '"><span class="ic" style="background:var(--t-' + x[3] + ')">' + svg(x[2]) + "</span>" + x[0] + "</a>"; });
-    h += "</div>" + link("/howto", "Start here: How to use", "btn ghost");
+    h += "</div>";
     h += '<p class="note ctr">Everything you type is saved on this device. Back it up any time in Settings.</p>';
     return h;
   }
@@ -158,15 +160,13 @@
     return { html: header("Home") + homeInner() + tabbar("home") };
   };
 
-  P.howto = function () {
-    var o = dt(todayTarget()), md = mmdd(o);
-    var steps = [["1", "Dump", "Get it out of your head", "dump", "/dump/" + md], ["2", "Sort", "Pick what goes to today", "sort", "/sort/" + md], ["3", "Today", "Pick your one must-do.", "day", "/day/" + md], ["4", "Reset", "Weekly reset. Choose next week's one thing.", "reflect", "/reset/" + weekOf(todayTarget())]];
-    var h = header("How to use");
-    steps.forEach(function (s) { h += '<a class="step" style="background:var(--s-' + s[3] + ')" href="#' + s[4] + '"><span class="n">' + s[0] + '</span><span><h3>' + s[1] + "</h3><p>" + s[2] + "</p></span></a>"; });
-    h += card("", '<p style="margin:0"><b>Tip:</b> the Today tab always opens the real date. Use Month or Week to open another day.</p>', "one");
-    h += card("Install it", '<p class="note" style="margin:0">iPhone or iPad: tap Share, then Add to Home Screen. Android or desktop Chrome and Edge: tap the install icon in the address bar, or the menu, then Install app.</p>');
-    return { html: h + tabbar("") };
-  };
+  /* rows shown on a list page: at least 5, more if the user pressed + or already wrote further down */
+  function nRows(rk, probe) {
+    var n = Math.max(5, +get(rk) || 0), i, j, ks;
+    for (i = 60; i > n; i--) { ks = probe(i); for (j = 0; j < ks.length; j++) if (get(ks[j])) break; if (j < ks.length) { n = i; break; } }
+    return Math.min(60, n);
+  }
+  function plusBtn(rk, n) { return '<button type="button" class="addrow" data-addrow="' + esc(rk) + '" data-n="' + n + '" aria-label="Add another bar">' + svg("plus", 'width="22" height="22"') + "<span>Add a bar</span></button>"; }
 
   P.year = function () {
     var t = todayMs(), h = header("Year " + YEAR) + '<div class="ymonths" style="margin-top:12px">';
@@ -219,12 +219,13 @@
     h += '<div class="hscroll"><table class="htab"><thead><tr><th class="name">Habit</th>';
     for (d = 1; d <= nd; d++) { var o = dt(ut(YEAR, m, d)); h += "<th" + (ut(YEAR, m, d) === t ? ' style="color:var(--coral)"' : "") + ">" + d + "<br>" + "MTWTFSS"[o.dow] + "</th>"; }
     h += "</tr></thead><tbody>";
-    for (r = 1; r <= 9; r++) {
+    var hrk = "rows:habit:" + m, hn = nRows(hrk, function (i) { return ["hn:" + m + ":" + i]; });
+    for (r = 1; r <= hn; r++) {
       h += '<tr><td class="name">' + T("hn:" + m + ":" + r, "Habit " + r, "", "raw") + "</td>";
       for (d = 1; d <= nd; d++) h += '<td><button class="hb' + (get("h:" + m + ":" + r + ":" + d) ? " on" : "") + '" data-toggle="h:' + m + ":" + r + ":" + d + '" aria-label="Habit ' + r + " day " + d + '"></button></td>';
       h += "</tr>";
     }
-    h += "</tbody></table></div>" + link("/month/" + m, MONTHS[m - 1], "btn ghost");
+    h += "</tbody></table></div>" + plusBtn(hrk, hn) + link("/month/" + m, MONTHS[m - 1], "btn ghost");
     return { html: h + tabbar("") };
   };
 
@@ -277,14 +278,11 @@
     var sent = [];
     for (var i = 1; i <= 8; i++) { var k = "s:" + md + ":" + i; if (get(k + ":today") && get(k + ":t")) sent.push(esc(get(k + ":t")) + (get(k + ":c") ? ' <span class="muted">(' + esc(get(k + ":c")) + ")</span>" : "")); }
     if (sent.length) h += card("Sent from Sort It", '<ul class="sent">' + sent.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ul>", "t-sort");
-    h += '<section class="card one"><div class="row optname"><h2>Must-do</h2>' + C("done:" + md) + "</div>" + A("must:" + md, 4, "The one thing", "", "tall") + "</section>";
+    h += '<section class="card one"><div class="row optname"><h2>Must-do</h2>' + C("done:" + md) + "</div>" + A("must:" + md, 8, "The one thing", "", "tall xtall") + "</section>";
     /* Optional 1 and 2 are now one slot; anything already typed in the old Optional 2 folds into it */
     var ok = "o:" + md + ":1", ok1 = "o:" + md + ":2", ok2 = "o2:" + md + ":1";
     [ok1, ok2].forEach(function (old) { if (get(old)) { set(ok, (get(ok) ? get(ok) + "\n" : "") + get(old)); set(old, ""); } });
-    h += '<section class="card t-day"><div class="row optname"><h2>Optional task</h2>' + C("od:" + md + ":1") + "</div>" + A(ok, 4, "", "", "tall") + "</section>";
-    var parts = ["Morning", "Afternoon", "Evening"], pb = "";
-    parts.forEach(function (p) { pb += card(p, A("p:" + md + ":" + p, 4, "", "", "tall"), "t-notes"); });
-    h += '<div class="grid3">' + pb + "</div>";
+    h += '<section class="card t-day"><div class="row optname"><h2>Optional task</h2>' + C("od:" + md + ":1") + "</div>" + A(ok, 8, "", "", "tall xtall") + "</section>";
     h += card("", '<div class="row"><span class="lbl">Win of the day</span>' + T("win:" + md) + '</div><div class="row"><span class="lbl">Let it go</span>' + T("let:" + md) + "</div>", "t-reflect");
     return { html: h + tabbar("day") };
   };
@@ -306,15 +304,21 @@
   P.list = function (a) {
     var kind = LISTS[a[0]] ? a[0] : "note", pg = Math.max(1, +a[1] || 1), k = kind + ":" + pg, i;
     var h = header(LISTS[kind], { sub: "Page " + pg });
+    var rk = "rows:" + k, n;
     if (kind === "wait") {
+      n = nRows(rk, function (j) { return [k + ":a" + j, k + ":b" + j, k + ":c" + j, k + ":d" + j]; });
       h += '<div class="row muted" style="font-weight:700;padding:0 4px"><span style="flex:2">Waiting for</span><span style="flex:1">From</span><span style="flex:1">Asked</span><span style="width:34px">Done</span></div>';
-      for (i = 1; i <= 12; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":b" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":c" + i, "", "", "raw") + "</span>" + C(k + ":d" + i) + "</div>";
+      for (i = 1; i <= n; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":b" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":c" + i, "", "", "raw") + "</span>" + C(k + ":d" + i) + "</div>";
     } else if (kind === "shopl") {
-      for (i = 1; i <= 20; i++) h += '<div class="row">' + C(k + ":d" + i) + T(k + ":t" + i, "Item") + "</div>";
+      n = nRows(rk, function (j) { return [k + ":t" + j, k + ":d" + j]; });
+      for (i = 1; i <= n; i++) h += '<div class="row">' + C(k + ":d" + i) + T(k + ":t" + i, "Item") + "</div>";
     } else {
-      h += slot(k, '<textarea class="dumpbox" data-k="' + k + '" placeholder="Write here">' + esc(get(k)) + "</textarea>", "lg");
+      /* Notes, Ideas, Wins: bars too. Bar 1 keeps the key the old single page used, so earlier writing is not lost. */
+      n = nRows(rk, function (j) { return [k + ":n" + j]; });
+      for (i = 1; i <= n; i++) h += A(i === 1 ? k : k + ":n" + i, 2, "Write here");
     }
-    h += '<div class="pager">' + (pg > 1 ? link("/list/" + kind + "/" + (pg - 1), "&lsaquo; Page " + (pg - 1), "btn ghost") : "") + link("/list/" + kind + "/" + (pg + 1), "Add page " + (pg + 1) + " &rsaquo;", "btn ghost") + "</div>";
+    h += plusBtn(rk, n);
+    if (pg > 1) h += '<div class="pager">' + link("/list/" + kind + "/" + (pg - 1), "&lsaquo; Page " + (pg - 1), "btn ghost") + "</div>";
     return { html: h + tabbar("") };
   };
 
@@ -430,12 +434,13 @@
   }
   function mountInk() {
     if (inkRO) { inkRO.disconnect(); inkRO = null; }
-    document.querySelectorAll("#app .slot.pen").forEach(function (sl) { var o = sl.querySelector("canvas.ink"); if (o) o.remove(); sl.classList.remove("pen"); });
-    if (!penMode()) return;
+    /* the ink layer is always there, so what was written by hand stays visible under the typing in keyboard mode.
+       Pen mode: the ink takes the touches. Keyboard mode: the ink is look-only and the text field takes them. */
+    document.querySelectorAll("#app .slot").forEach(function (sl) { var o = sl.querySelector("canvas.ink"); if (o) o.remove(); sl.classList.remove("pen"); });
     if (window.ResizeObserver) inkRO = new ResizeObserver(function (es) { es.forEach(function (en) { var c = en.target.querySelector("canvas.ink"); if (c) sizeInk(c); }); });
     document.querySelectorAll("#app .slot").forEach(function (sl) {
       var old = sl.querySelector("canvas.ink"); if (old) old.remove();
-      sl.classList.add("pen");
+      sl.classList.toggle("pen", penMode());
       var c = document.createElement("canvas"); c.className = "ink"; c.setAttribute("aria-label", "Write here with your pen");
       sl.appendChild(c); sizeInk(c); bindInk(sl, c);
       if (inkRO) inkRO.observe(sl);
@@ -569,6 +574,8 @@
     if (rd) { document.querySelectorAll('input[data-radio="' + rd.dataset.radio + '"]').forEach(function (x) { x.dataset.was = ""; }); rd.dataset.was = "1"; }
     if (e.target.closest("[data-act=settings]")) { openSettings(); return; }
     if (e.target.closest("[data-act=back]")) { if (navIdx > 0) history.back(); return; }
+    var ad = e.target.closest("[data-addrow]");
+    if (ad) { var y0 = window.scrollY; set(ad.dataset.addrow, Math.min(60, (+ad.dataset.n || 5) + 1)); route(); window.scrollTo(0, y0); return; }
     var bl = e.target.closest("[data-bell]");
     if (bl) { openReminder(bl.dataset.bell); return; }
   });
