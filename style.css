@@ -307,3 +307,11 @@ canvas.ink{position:absolute;inset:0;width:100%;height:100%;z-index:2;touch-acti
 }
 @media(max-height:560px){.sp-logo{width:120px;height:120px}.sp-rings{width:96px;height:96px}.sp-name{height:76px}.sp-name span{font-size:56px}.sp-l2{font-size:19px}.sp-l3{font-size:15px}}
 :root:not(.finger) canvas.ink{touch-action:pan-y pinch-zoom}
+
+
+/* v15: written ink stays visible in keyboard mode; only pen mode lets the ink take touches */
+canvas.ink{pointer-events:none}
+.slot.pen canvas.ink{pointer-events:auto}
+.slot.tall.xtall textarea{min-height:200px}
+.slot.pen.tall.xtall{min-height:200px}
+.addrow{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:12px 0;padding:12px;border-radius:14px;border:2px dashed var(--line);background:transparent;color:var(--deep);font:inherit;font-weight:700;min-height:48px;cursor:pointer}
