@@ -148,7 +148,7 @@
       tiles.forEach(function (x) { s += '<a class="tile" style="background:var(--s-' + x[3] + ')" href="#' + x[1] + '"><span class="ic" style="background:var(--t-' + x[3] + ')">' + svg(x[2]) + "</span>" + x[0] + "</a>"; });
       return s + "</div>";
     }
-    var h = '<div class="hero"><div class="rings" role="img" aria-label="Ripple"></div><h2>Ripple</h2><p class="tag">Brain Dump &amp; Reset Planner</p><p>Get it out, sort it out, one step at a time.</p></div>';
+    var h = '<div class="hero"><div class="hero-logo" role="img" aria-label="Ripple"><i class="hw hw1"></i><i class="hw hw2"></i><i class="hw hw3"></i><i class="hw hw4"></i><div class="rings"></div></div><h2>Ripple</h2><p class="tag">Brain Dump &amp; Reset Planner</p><p class="tag2">Get it out, sort it out, one step at a time.</p></div>';
     h += banner + link("/dump/" + mmdd(o), "Start today: Brain Dump", "btn");
     h += '<div class="tiles">';
     tiles.forEach(function (x) { h += '<a class="tile" style="background:var(--s-' + x[3] + ')" href="#' + x[1] + '"><span class="ic" style="background:var(--t-' + x[3] + ')">' + svg(x[2]) + "</span>" + x[0] + "</a>"; });
