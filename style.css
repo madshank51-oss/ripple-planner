@@ -85,9 +85,16 @@ textarea{resize:none;overflow:hidden}
 .hero{text-align:center;padding:20px 0 6px}
 .rings{width:150px;height:150px;margin:0 auto;border-radius:50%;background:radial-gradient(circle,#F7B267 0 24%,#FFE9A6 24% 42%,#FFD2B0 42% 68%,#FFE3C9 68% 100%)}
 :root[data-theme=dark] .rings{background:radial-gradient(circle,#D98A3D 0 24%,#6A4A2A 24% 42%,#4F3330 42% 68%,#3A2A2D 68% 100%)}
-.hero h2{font-size:44px;margin:10px 0 0;color:var(--deep)}
+/* Home logo = the opening-animation logo: ringed sun, gentle waves, cursive Ripple, same two lines */
+.hero-logo{position:relative;width:190px;height:190px;margin:0 auto;display:grid;place-items:center}
+.hero-logo .rings{animation:sp-breathe 3.2s ease-in-out infinite}
+.hero-logo .hw{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:3px solid var(--coral);opacity:0;animation:sp-wave 3.6s cubic-bezier(.25,.6,.35,1) infinite}
+.hero-logo .hw2{animation-delay:.8s}.hero-logo .hw3{animation-delay:1.6s}.hero-logo .hw4{animation-delay:2.4s}
+.hero h2{font-family:"HW Dancing","Brush Script MT",cursive;font-weight:400;font-size:84px;line-height:1.1;margin:6px 0 0;color:var(--deep)}
 .hero p{margin:4px 0;color:var(--grey)}
-.hero .tag{color:var(--coral);font-weight:700;font-size:18px}
+.hero .tag{color:var(--coral);font-weight:700;font-size:24px;margin-top:4px}
+.hero .tag2{font-size:18px;margin-top:10px;padding:0 8px}
+@media(prefers-reduced-motion:reduce){.hero-logo .rings,.hero-logo .hw{animation:none}}
 .step{display:flex;gap:14px;align-items:center;padding:16px;border-radius:26px;border:2px solid var(--coral);margin:12px 0}
 .step .n{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:700;color:var(--deep);background:var(--t-day);border:2px solid var(--coral)}
 .step h3{margin:0;font-size:24px;color:var(--deep)}.step p{margin:2px 0 0}
