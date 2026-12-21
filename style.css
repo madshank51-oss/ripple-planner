@@ -330,3 +330,6 @@ canvas.ink{pointer-events:none}
 .hname{display:flex;align-items:center;gap:4px} 
 .hname input{flex:1;min-width:0} 
 .htab td.name{min-width:156px} 
+
+/* v19: sharp square corners on every writing slot */
+.card,.sortrow,.dumpbox,.hl,.hscroll,.slot,.slot input[type=text],.slot textarea,.slot canvas.ink,canvas.ink{border-radius:0}
