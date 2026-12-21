@@ -162,11 +162,22 @@
 
   /* rows shown on a list page: at least 5, more if the user pressed + or already wrote further down */
   function nRows(rk, probe) {
-    var n = Math.max(5, +get(rk) || 0), i, j, ks;
+    var stored = +get(rk), n = stored >= 1 ? stored : 5, i, j, ks;
     for (i = 60; i > n; i--) { ks = probe(i); for (j = 0; j < ks.length; j++) if (get(ks[j])) break; if (j < ks.length) { n = i; break; } }
     return Math.min(60, n);
   }
-  function plusBtn(rk, n) { return '<button type="button" class="addrow" data-addrow="' + esc(rk) + '" data-n="' + n + '" aria-label="Add another bar">' + svg("plus", 'width="22" height="22"') + "<span>Add a bar</span></button>"; }
+  function plusBtn(rk, n, what) { return '<button type="button" class="addrow" data-addrow="' + esc(rk) + '" data-n="' + n + '" aria-label="' + esc(what) + '">' + svg("plus", 'width="22" height="22"') + "<span>" + esc(what) + "</span></button>"; }
+  /* each list page registers the saved keys of row i, so removing a bar can slide the later bars up */
+  var rowDefs = {}, rowWord = {};
+  function delBtn(rk, i, n) { var w = rowWord[rk] || "bar"; return n > 1 ? '<button type="button" class="delrow" data-delrow="' + esc(rk) + '" data-i="' + i + '" data-n="' + n + '" aria-label="Remove this ' + esc(w) + '" title="Remove this ' + esc(w) + '">' + svg("x", 'width="16" height="16"') + "</button>" : ""; }
+  function rowHasData(rk, i) { var f = rowDefs[rk]; return !!f && f(i).some(function (k) { var v = get(k), ink = get("ink:" + k); return !!v || !!(ink && ink.length); }); }
+  function removeRow(rk, i, n) {
+    var f = rowDefs[rk]; if (!f || n <= 1) return;
+    var pre = ["", "ink:", "rem:"], j, t, q, a, b;
+    for (j = i; j < n; j++) { a = f(j); b = f(j + 1); for (t = 0; t < a.length; t++) for (q = 0; q < pre.length; q++) set(pre[q] + a[t], get(pre[q] + b[t])); }
+    f(n).forEach(function (k) { pre.forEach(function (p) { set(p + k, ""); }); });
+    set(rk, n - 1);
+  }
 
   P.year = function () {
     var t = todayMs(), h = header("Year " + YEAR) + '<div class="ymonths" style="margin-top:12px">';
@@ -220,12 +231,14 @@
     for (d = 1; d <= nd; d++) { var o = dt(ut(YEAR, m, d)); h += "<th" + (ut(YEAR, m, d) === t ? ' style="color:var(--coral)"' : "") + ">" + d + "<br>" + "MTWTFSS"[o.dow] + "</th>"; }
     h += "</tr></thead><tbody>";
     var hrk = "rows:habit:" + m, hn = nRows(hrk, function (i) { return ["hn:" + m + ":" + i]; });
+    rowWord[hrk] = "habit";
+    rowDefs[hrk] = function (i) { var ks = ["hn:" + m + ":" + i], dd; for (dd = 1; dd <= 31; dd++) ks.push("h:" + m + ":" + i + ":" + dd); return ks; };
     for (r = 1; r <= hn; r++) {
-      h += '<tr><td class="name">' + T("hn:" + m + ":" + r, "Habit " + r, "", "raw") + "</td>";
+      h += '<tr><td class="name"><div class="hname">' + T("hn:" + m + ":" + r, "Habit " + r, "", "raw") + delBtn(hrk, r, hn) + "</div></td>";
       for (d = 1; d <= nd; d++) h += '<td><button class="hb' + (get("h:" + m + ":" + r + ":" + d) ? " on" : "") + '" data-toggle="h:' + m + ":" + r + ":" + d + '" aria-label="Habit ' + r + " day " + d + '"></button></td>';
       h += "</tr>";
     }
-    h += "</tbody></table></div>" + plusBtn(hrk, hn) + link("/month/" + m, MONTHS[m - 1], "btn ghost");
+    h += "</tbody></table></div>" + plusBtn(hrk, hn, "Add a habit") + link("/month/" + m, MONTHS[m - 1], "btn ghost");
     return { html: h + tabbar("") };
   };
 
@@ -305,19 +318,24 @@
     var kind = LISTS[a[0]] ? a[0] : "note", pg = Math.max(1, +a[1] || 1), k = kind + ":" + pg, i;
     var h = header(LISTS[kind], { sub: "Page " + pg });
     var rk = "rows:" + k, n;
+    var word = { wait: "waiting item", shopl: "shopping item", idea: "idea", win: "win", note: "note" }[kind];
+    rowWord[rk] = word;
     if (kind === "wait") {
+      rowDefs[rk] = function (j) { return [k + ":a" + j, k + ":b" + j, k + ":c" + j, k + ":d" + j]; };
       n = nRows(rk, function (j) { return [k + ":a" + j, k + ":b" + j, k + ":c" + j, k + ":d" + j]; });
       h += '<div class="row muted" style="font-weight:700;padding:0 4px"><span style="flex:2">Waiting for</span><span style="flex:1">From</span><span style="flex:1">Asked</span><span style="width:34px">Done</span></div>';
-      for (i = 1; i <= n; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":b" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":c" + i, "", "", "raw") + "</span>" + C(k + ":d" + i) + "</div>";
+      for (i = 1; i <= n; i++) h += '<div class="row sortrow" style="gap:6px;padding:4px 8px"><span style="flex:2">' + T(k + ":a" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":b" + i, "", "", "raw") + '</span><span style="flex:1">' + T(k + ":c" + i, "", "", "raw") + "</span>" + C(k + ":d" + i) + delBtn(rk, i, n) + "</div>";
     } else if (kind === "shopl") {
+      rowDefs[rk] = function (j) { return [k + ":t" + j, k + ":d" + j]; };
       n = nRows(rk, function (j) { return [k + ":t" + j, k + ":d" + j]; });
-      for (i = 1; i <= n; i++) h += '<div class="row">' + C(k + ":d" + i) + T(k + ":t" + i, "Item") + "</div>";
+      for (i = 1; i <= n; i++) h += '<div class="row">' + C(k + ":d" + i) + T(k + ":t" + i, "Item") + delBtn(rk, i, n) + "</div>";
     } else {
       /* Notes, Ideas, Wins: bars too. Bar 1 keeps the key the old single page used, so earlier writing is not lost. */
+      rowDefs[rk] = function (j) { return [j === 1 ? k : k + ":n" + j]; };
       n = nRows(rk, function (j) { return [k + ":n" + j]; });
-      for (i = 1; i <= n; i++) h += A(i === 1 ? k : k + ":n" + i, 2, "Write here");
+      for (i = 1; i <= n; i++) h += '<div class="rowwrap">' + A(i === 1 ? k : k + ":n" + i, 2, "Write here") + delBtn(rk, i, n) + "</div>";
     }
-    h += plusBtn(rk, n);
+    h += plusBtn(rk, n, "Add " + (/^[aeiou]/.test(word) ? "an " : "a ") + word);
     if (pg > 1) h += '<div class="pager">' + link("/list/" + kind + "/" + (pg - 1), "&lsaquo; Page " + (pg - 1), "btn ghost") + "</div>";
     return { html: h + tabbar("") };
   };
@@ -576,6 +594,12 @@
     if (e.target.closest("[data-act=back]")) { if (navIdx > 0) history.back(); return; }
     var ad = e.target.closest("[data-addrow]");
     if (ad) { var y0 = window.scrollY; set(ad.dataset.addrow, Math.min(60, (+ad.dataset.n || 5) + 1)); route(); window.scrollTo(0, y0); return; }
+    var dl = e.target.closest("[data-delrow]");
+    if (dl) {
+      var drk = dl.dataset.delrow, di = +dl.dataset.i, dn = +dl.dataset.n, dw = rowWord[drk] || "bar";
+      if (rowHasData(drk, di) && !window.confirm("Remove this " + dw + " and what is written in it?")) return;
+      var y1 = window.scrollY; removeRow(drk, di, dn); route(); window.scrollTo(0, y1); return;
+    }
     var bl = e.target.closest("[data-bell]");
     if (bl) { openReminder(bl.dataset.bell); return; }
   });
