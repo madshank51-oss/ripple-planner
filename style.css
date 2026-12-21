@@ -337,3 +337,6 @@ canvas.ink{pointer-events:none}
 .chips input{appearance:none;-webkit-appearance:none;flex:none;border:2px solid var(--line);background:var(--fill)}
 .chips input:checked{border-color:var(--coral);background:var(--coral);box-shadow:inset 0 0 0 3px var(--fill)}
 svg rect{stroke-linejoin:miter}
+
+/* v21: the browser's own focus ring has rounded corners, so draw a square one. */
+:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
