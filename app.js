@@ -124,7 +124,7 @@
   }
   function dayTabs(md, cur) {
     var h = '<div class="minitabs">';
-    [["dump", "Dump"], ["sort", "Sort"], ["day", "Today"]].forEach(function (x) { h += '<a class="minitab' + (cur === x[0] ? " on" : "") + '" href="#/' + x[0] + "/" + md + '">' + x[1] + "</a>"; });
+    [["day", "Today"], ["sort", "Sort"], ["dump", "Dump"]].forEach(function (x) { h += '<a class="minitab' + (cur === x[0] ? " on" : "") + '" href="#/' + x[0] + "/" + md + '">' + x[1] + "</a>"; });
     return h + "</div>";
   }
   function dayNeighbours(ms, kind) {
