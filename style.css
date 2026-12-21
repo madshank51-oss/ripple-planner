@@ -322,3 +322,11 @@ canvas.ink{pointer-events:none}
 .slot.tall.xtall textarea{min-height:200px}
 .slot.pen.tall.xtall{min-height:200px}
 .addrow{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:12px 0;padding:12px;border-radius:14px;border:2px dashed var(--line);background:transparent;color:var(--deep);font:inherit;font-weight:700;min-height:48px;cursor:pointer}
+.delrow{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);background:transparent;color:var(--grey);display:grid;place-items:center;padding:0;cursor:pointer;opacity:.85} 
+.delrow:active{background:var(--line);color:var(--deep)} 
+.rowwrap{display:flex;align-items:flex-start;gap:8px;margin:6px 0} 
+.rowwrap .slot{flex:1;min-width:0;margin:0} 
+.rowwrap .delrow{margin-top:8px} 
+.hname{display:flex;align-items:center;gap:4px} 
+.hname input{flex:1;min-width:0} 
+.htab td.name{min-width:156px} 
