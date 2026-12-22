@@ -329,14 +329,4 @@ canvas.ink{pointer-events:none}
 .rowwrap .delrow{margin-top:8px} 
 .hname{display:flex;align-items:center;gap:4px} 
 .hname input{flex:1;min-width:0} 
-.htab td.name{min-width:156px} 
-
-/* v20: square corners on everything. Only the sun/ripple logo and the colour wheel stay round (they are circles by design). */
-*:not(.rings):not(.sp-rings):not(.hw):not(.w):not(.hw-wheel):not(.hw-dot),*::before,*::after{border-radius:0!important}
-
-.chips input{appearance:none;-webkit-appearance:none;flex:none;border:2px solid var(--line);background:var(--fill)}
-.chips input:checked{border-color:var(--coral);background:var(--coral);box-shadow:inset 0 0 0 3px var(--fill)}
-svg rect{stroke-linejoin:miter}
-
-/* v21: the browser's own focus ring has rounded corners, so draw a square one. */
-:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+.htab td.name{min-width:156px}
