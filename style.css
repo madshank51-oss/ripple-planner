@@ -330,3 +330,12 @@ canvas.ink{pointer-events:none}
 .hname{display:flex;align-items:center;gap:4px} 
 .hname input{flex:1;min-width:0} 
 .htab td.name{min-width:156px}
+
+/* access code screen: sits under the opening animation, over everything else */
+#lock{position:fixed;inset:0;z-index:190;background:var(--bg);display:flex;overflow:auto;padding:24px;text-align:center}
+#lock form{display:none;width:min(100%,380px);margin:auto}
+#lock.ask form{display:block}
+#lock h1{font-family:"HW Dancing",cursive;font-size:56px;color:var(--deep);margin:0 0 8px}
+#lock input[type=text]{box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:2px;text-transform:uppercase;background:var(--fill);border:2px solid var(--line);border-radius:16px;padding:14px 8px}
+.lock-msg{min-height:1.4em;color:var(--deep);font-weight:700}
+.lock-help{color:var(--grey);font-size:15px}
