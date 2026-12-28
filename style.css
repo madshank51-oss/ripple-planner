@@ -336,6 +336,16 @@ canvas.ink{pointer-events:none}
 #lock form{display:none;width:min(100%,380px);margin:auto}
 #lock.ask form{display:block}
 #lock h1{font-family:"HW Dancing",cursive;font-size:56px;color:var(--deep);margin:0 0 8px}
+#lock input[type=email],#lock input[type=password]{box-sizing:border-box;width:100%;text-align:center;font-size:19px;background:var(--fill);border:2px solid var(--line);border-radius:16px;padding:14px 8px;margin:0 0 10px}
+#lock a.btn{box-sizing:border-box;text-decoration:none}
+#lock a.btn.ghost{color:var(--deep);background:transparent}
+.lock-new{margin:0;font-weight:700}
 #lock input[type=text]{box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:2px;text-transform:uppercase;background:var(--fill);border:2px solid var(--line);border-radius:16px;padding:14px 8px}
 .lock-msg{min-height:1.4em;color:var(--deep);font-weight:700}
 .lock-help{color:var(--grey);font-size:15px}
+
+/* drag handle under the boxes that can be made taller or shorter */
+.slot.sizable textarea{display:block}
+.grip{display:block;width:140px;height:30px;margin:0 auto -8px;padding:0;border:0;background:transparent;cursor:ns-resize;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.grip::after{content:"";display:block;width:52px;height:6px;margin:0 auto;border-radius:3px;background:var(--grey);opacity:.6}
+.grip:active::after,.grip:focus-visible::after{background:var(--coral);opacity:1}
